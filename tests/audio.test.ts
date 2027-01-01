@@ -1,0 +1,30 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {settings} from '../src/audio'
+import {Match} from '../src/replay'
+import {pack} from '../src/pack'
+import clips from '../src/stargazer/audio.json' with {type:'json'}
+import {readFileSync} from 'node:fs'
+
+test('a missing or malformed preference cannot enable sound',()=>{
+ for(const raw of [null,'{','[]','{"on":true}','{"on":1,"music":40,"effects":80}'])
+  assert.deepEqual(settings(raw),{on:false,music:44,effects:70})
+ assert.deepEqual(settings('{"on":true,"music":-1,"effects":105}'),{on:true,music:0,effects:100})
+ assert.deepEqual(settings('{"on":false,"music":77,"effects":0}'),{on:false,music:77,effects:0})
+})
+test('the effects bank has guard space between all 15 cues',()=>{
+ const slices=Object.values(clips).sort(([a],[b])=>a-b)
+ assert.equal(slices.length,15)
+ let end=0
+ for(const [start,duration] of slices){
+  assert.ok(start-end>=.1&&duration>.1)
+  end=start+duration
+ }
+ assert.ok(end<=18.61)
+})
+test('replay playback obtains just the current command without changing its recording',()=>{
+ const tape=JSON.parse(readFileSync('tests/fixtures/relay-07.json','utf8'))
+ const game=Match.load(pack,tape)
+ for(let i=0;i<game.length;i++)assert.deepEqual(game.events(i+1,i),tape.steps[i].events)
+ assert.deepEqual(game.exportPrivate(),tape)
+})

@@ -70,7 +70,7 @@ probe('shield-link',async ({page,$,click,check})=>{
   assert.equal(await revision(),before+2)
   assert.equal(await $('#orders button').count(),3)
   const choices = await $('#orders').innerText()
-  assert.match(choices,/Cover Protocol.*1 DMG/i)
+  assert.match(choices,/Cover Protocol.*1 CP.*1 DMG/i)
   assert.match(choices,/Shield link.*2 DMG/i)
   assert.match(choices,/Decline.*3 DMG/i)
   await check('reaction',[[1366,768],[390,844],[360,740],[320,568],[844,390],[667,375],[568,320]])

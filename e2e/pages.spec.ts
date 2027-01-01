@@ -1,23 +1,47 @@
 import {test,expect} from '@playwright/test'
-import {readdirSync} from 'node:fs'
+import {readdirSync,readFileSync} from 'node:fs'
 import {resolve,sep} from 'node:path'
 
-test('Pages loads at the project subpath and shows its revision after refresh',async({page})=>{
-  const root=resolve('artifacts/pages-site')
+const root=resolve('artifacts/pages-site')
+const audioFiles=['audio/array.mp3','audio/burn.mp3','audio/effects.mp3']
+
+test('Pages and the portable edition contain the same three audio files',async()=>{
+  const files=readdirSync(resolve(root,'audio')).map(name=>'audio/'+name).sort()
+  expect(files).toEqual(audioFiles)
+  const html=readFileSync('dist/Command.html','utf8')
+  const payload=html.match(/globalThis\.cmdAudio=(\{[^<]*\})<\/script>/)
+  expect(!!payload,'Portable audio map').toBe(true)
+  const audio:Record<string,string>=JSON.parse(payload![1])
+  expect(Object.keys(audio).sort()).toEqual(audioFiles.map(path=>'./'+path))
+  let total=0
+  for(const path of audioFiles){
+    const source=readFileSync(resolve('public',path))
+    expect(source.length,path).toBeGreaterThan(0)
+    total+=source.length
+    // Compare bytes without dumping large base64 payloads in failure reports.
+    expect(readFileSync(resolve(root,path)).equals(source),'Pages '+path).toBe(true)
+    expect(audio['./'+path]==='data:audio/mpeg;base64,'+source.toString('base64'),'Portable '+path).toBe(true)
+  }
+  expect(total).toBeLessThanOrEqual(6*1024*1024)
+})
+
+test('Pages loads at the project subpath, shows its revision and waits for audio opt-in',async({page})=>{
   const site='https://zevarix.github.io/command/'
   const files=new Set(readdirSync(root,{recursive:true,encoding:'utf8'}).map(s=>s.split(sep).join('/')))
   expect(files.has('Command.html')).toBe(false)
   expect(files.has('notices.txt')).toBe(true)
   const errors:string[]=[]
+  const audioRequests=new Set<string>()
   page.on('pageerror',e=>errors.push(e.message))
   // Fulfill the exact published paths locally. No request reaches GitHub during tests.
   await page.route('**/*',async route=>{
-    const url=route.request().url()
+    const url=route.request().url().split('?')[0]
     const file=url===site?'index.html':url.slice(site.length)
     if(!url.startsWith(site)||!files.has(file)){
       errors.push(url)
       return route.abort()
     }
+    if(file.startsWith('audio/'))audioRequests.add(file)
     await route.fulfill({path:resolve(root,file)})
   })
   await page.goto(site)
@@ -35,5 +59,16 @@ test('Pages loads at the project subpath and shows its revision after refresh',a
   await expect(page.locator('meta[name="command-revision"]')).toHaveAttribute('content',revision)
   await page.locator('[data-do=menu]').click()
   await expect(page.locator('#panel')).toContainText('Web build '+revision.slice(0,7))
+  expect([...audioRequests],'No audio downloads during navigation or refresh').toEqual([])
+  await page.locator('#panel [data-do=sound]').click()
+  await expect.poll(()=>[...audioRequests].sort()).toEqual(['audio/array.mp3','audio/effects.mp3'])
+
+  // Probe all three deployed URLs only after checking the client's lazy loading.
+  const sizes=await page.evaluate(paths=>Promise.all(paths.map(async path=>{
+    const response=await fetch('./'+path)
+    if(!response.ok)throw Error('Missing audio at '+path)
+    return (await response.arrayBuffer()).byteLength
+  })),audioFiles)
+  expect(sizes).toEqual(audioFiles.map(path=>readFileSync(resolve('public',path)).length))
   expect(errors).toEqual([])
 })

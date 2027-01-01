@@ -67,7 +67,7 @@ export class Match {
   return observe(this.#pack,frame,seat??frame.decision)
  }
  view(seat?:Seat){return this.at(this.length,seat)}
- events(end=this.length){return copy(this.#record.steps.slice(0,end).flatMap(s=>s.events))}
+ events(end=this.length,start=0){return copy(this.#record.steps.slice(start,end).flatMap(s=>s.events))}
  #commit(...staged:Staged[]) {
   check(this.length+staged.length<=2048,'Local recording limit exceeded')
   const steps=staged.map(({command:{revision,seat,action},events,state})=>

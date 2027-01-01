@@ -8,6 +8,8 @@ import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,a
 import { pack, setup, names } from './pack'
 import { Match } from './replay'
 import { Autosave, saveKey, type Mode, type Modes } from './autosave'
+import { Mixer } from './audio'
+import { cuesFor } from './cues'
 import { choose } from './bot'
 import { table } from './table'
 import type { Action, Observation, Seat } from './types'
@@ -19,7 +21,8 @@ let game=new Match(pack,setup(275)), modes:Modes={A:'human',B:'standard'}
 let perspective='A', hidden=false, cardIndex:number|null=0, tile:number|null=null
 let selected:number|null=null
 let replay:number|null=null, running=false, speed=1, original:Match|undefined
-let timer:number|undefined,sound=false, audio:AudioContext|undefined
+let timer:number|undefined
+const mixer=new Mixer(soundUI)
 let v:Observation, options:Action[]=[], ready:Action[]=[], preview:Observation|undefined, start:Action|undefined
 const live=()=>replay===null&&!game.result
 const canPlay=()=>live()&&!hidden&&modes[game.decision]==='human'
@@ -32,16 +35,26 @@ const actionBtn=(a:Action,label=a.label,style='',title=label)=>`<button title="$
 const button=(key:string,label:string,style='')=>`<button class="${style}" data-do="${key}">${label}</button>`
 const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
 $('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
-function soundEffect(hit:boolean){
- if(!sound)return
- try {
-  audio??=new AudioContext()
-  const o=audio.createOscillator(),g=audio.createGain(),now=audio.currentTime
-  o.type=hit?'sawtooth':'sine';o.frequency.setValueAtTime(hit?148:720,now)
-  o.frequency.exponentialRampToValueAtTime(hit?33:400,now+.11)
-  g.gain.setValueAtTime(.045,now);g.gain.exponentialRampToValueAtTime(.0001,now+.14)
-  o.connect(g).connect(audio.destination);o.start();o.stop(now+.15)
- }catch{sound=false}
+function soundUI(){
+ const on=mixer.prefs.on
+ for(const b of document.querySelectorAll<HTMLButtonElement>('[data-do=sound],[data-do=quick-sound]')){
+  const label=on?'Sound on':'Sound off'
+  b.title=(on?'Mute':'Enable sound')+' · Music and effects in Game menu'
+  b.setAttribute('aria-pressed',String(on))
+  b.setAttribute('aria-label',label)
+  b.innerHTML=icon(on?'sound':'mute')+(b.dataset.do==='sound'?'<span>'+label+'</span>':'')
+ }
+ const name=document.getElementById('track-title')
+ if(name&&name.textContent!==mixer.status)name.textContent=mixer.status
+ for(const output of document.querySelectorAll<HTMLOutputElement>('[data-volume]'))
+  output.value=mixer.prefs[output.dataset.volume as 'music'|'effects']+'%'
+}
+function mixerPanel(){
+ const sliders=(['music','effects'] as const).map(key=>
+  `<label>${key==='music'?'Music':'Effects'}<input type="range" min="0" max="100" value="${mixer.prefs[key]}" data-audio="${key}" aria-label="${key==='music'?'Music volume':'Effects volume'}"><output data-volume="${key}"></output></label>`).join('')
+ return `<section class="mixer" aria-label="Audio">
+  <div><div><small>Relay Station · Audio</small><strong id="track-title" aria-live="polite"></strong></div>${tool('sound','mute','Sound off',true)}</div>
+  <div>${sliders}</div></section>`
 }
 function sky(){
  const c=$('stars') as HTMLCanvasElement
@@ -103,7 +116,15 @@ function schedule(){
  if(hidden||panel.open||document.hidden)return
  if(replay!==null&&running){
   if(replay>=game.length){running=false;return}
-  timer=window.setTimeout(()=>{if(replay!==null){selected=null;replay++;if(replay===game.length)running=false;draw()}},850/speed)
+  timer=window.setTimeout(()=>{
+   if(replay===null||!running||panel.open||document.hidden)return
+   selected=null
+   const events=game.events(replay+1,replay)
+   replay++
+   if(replay===game.length)running=false
+   draw()
+   mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
+  },850/speed)
  }else if(live()&&!canPlay()){
   timer=window.setTimeout(()=>{
    if(panel.open||hidden||!live())return
@@ -123,9 +144,9 @@ function nextView(){
 function play(a:Action){
  if(!live())return
  const implicit=!!(start&&preview?.legal.includes(a))
- if(implicit)game.playUnit(start!,a)
- else game.play({seat:game.decision,revision:game.length,action:a.id})
- soundEffect(a.kind==='attack')
+ const events=implicit?game.playUnit(start!,a).flatMap(step=>step.events):
+  game.play({seat:game.decision,revision:game.length,action:a.id}).events
+ mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
  checkpoint()
  tile=null;cardIndex=null;selected=null
  nextView();draw(implicit)
@@ -137,6 +158,7 @@ function returnToUnit(){
 function cycle(direction:number){
  if(selected!==null||cardIndex!==null){returnToUnit();return}
  if(!ready.length||!canPlay())return
+ mixer.cue(['select'])
  const i=ready.findIndex(a=>a.cell===tile)
  tile=ready[(i+direction+ready.length)%ready.length].cell!
  draw()
@@ -147,6 +169,7 @@ function pick(cell:number){
  // A miniature is always a selection. Only empty destinations and explicit
  // orders can commit a play. Preserve the acting piece while examining a target.
  if(here(cell)){
+  if(canPlay())mixer.cue(['select'])
   if(replay!==null)running=false
   if(cardIndex!==null&&matches.some(a=>a.kind==='tactic')){
    selected=cell
@@ -166,6 +189,7 @@ function pick(cell:number){
 }
 function selectCard(i:number){
  if(!v.hand[i]||hidden||game.result&&replay===null||replay!==null)return
+ mixer.cue(['select'])
  selected=null;cardIndex=i;draw()
 }
 function targetOrder(a:Action){
@@ -217,7 +241,9 @@ function draw(implicit=false){
  $('game').dataset.round=String(v.round)
  $('game').dataset.seat=v.decision
  $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / 08</span></b></div>`+seatHUD('B')
- $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('menu','menu','Game menu')
+ $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
+ mixer.follow(v.round,hidden)
+ soundUI()
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
  $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>Relay Station <span>07</span></h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
@@ -277,7 +303,7 @@ function draw(implicit=false){
   // Two adjacent passive protectors consume the same seat reaction and carry
   // no per-source cost. Present one equivalent choice, keeping the recorded ID.
   const choices=legal.filter((a,i,all)=>a.kind!=='react'||!!a.card||all.findIndex(b=>b.kind==='react'&&!b.card&&b.label===a.label&&b.damage===a.damage)===i)
-  buttons=choices.map(a=>actionBtn(a,a.label+' · '+a.damage+' DMG',a.kind==='react'?'primary':'')).join('')
+  buttons=choices.map(a=>actionBtn(a,a.label+(a.card?' · '+pack.cards[a.card].cost+' CP':'')+' · '+a.damage+' DMG',a.kind==='react'?'primary':'')).join('')
  }else if(active){
   if(unit){
    unitLabel=card!.name+' · '+pos(focus!)
@@ -337,9 +363,11 @@ function draw(implicit=false){
  map.render(v,focus,targets,ready,implicit);schedule()
 }
 function seek(n:number){
+ mixer.stopEffects()
  running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;selected=null;draw()
 }
 function restart(m:Match,controllers:Modes,parent?:Match,persist=true){
+ mixer.stopEffects()
  original=parent
  game=m;modes=controllers;hidden=false;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
@@ -398,7 +426,8 @@ function menu(){
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
  const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
  dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${info}</p></section>
- <form id="setup"><div class="menurow"><b>Local skirmish</b>${tool('sound',sound?'sound':'mute',sound?'Sound on':'Sound off',true)}</div>
+ ${mixerPanel()}
+ <form id="setup"><div class="menurow"><b>Local skirmish</b></div>
  ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{response:names.response,security:names.security},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
  <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" required min="0" max="4294967295" value="${hotseat()&&live()?Math.floor(Math.random()*100000):settings.seed}"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
@@ -410,6 +439,12 @@ function menu(){
  <p>Private recordings include future draws. Resume with the seats chosen above.</p>
  <p id="error" role="alert"></p></section>
  <footer class="save-tools">${web}${autosave.recovery()?button('recover','Save earlier recording'):''}${autosave.saved&&autosave.problem!=='changed'?button('clear-save','Clear local save'):''}</footer>`)
+ soundUI()
+ for(const control of panel.querySelectorAll<HTMLInputElement>('[data-audio]')){
+  const channel=control.dataset.audio as 'music'|'effects'
+  control.oninput=()=>mixer.volume(channel,control.valueAsNumber)
+  control.onchange=()=>{if(channel==='effects')mixer.cue(['select'])}
+ }
  const f=$('setup') as HTMLFormElement
  const settingsFor=(data:FormData)=>({A:data.get('seatA') as Mode,B:data.get('seatB') as Mode})
  f.querySelectorAll('button[data-do]').forEach(b=>b.setAttribute('type','button'))
@@ -460,13 +495,7 @@ document.addEventListener('click',e=>{
   case 'support':targetChoices(options.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self));break
   case 'splash':targetChoices(options.filter(a=>a.secondary&&a.cell===selected));break
   case 'menu':menu();break
-  case 'sound':{
-   sound=!sound;soundEffect(false)
-   const label=sound?'Sound on':'Sound off'
-   el.title=label;el.setAttribute('aria-label',label)
-   el.innerHTML=icon(sound?'sound':'mute')+'<span>'+label+'</span>'
-   break
-  }
+  case 'sound':case 'quick-sound':mixer.toggle();break
   case 'inspect':{
    const p=here(selected)??(cardIndex===null?piece(v.pending?.target??v.activation?.piece??start?.piece):undefined)
    if(p)inspect(p.card,p,p.id===v.activation?.piece)
@@ -501,7 +530,7 @@ document.addEventListener('click',e=>{
   case 'as-A':case 'as-B':case 'as-both':{
    restart(game.fork(replay!),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},game);break
   }
-  case 'return':replay=null;running=false;draw();break
+  case 'return':mixer.stopEffects();replay=null;running=false;draw();break
  }
 })
 document.addEventListener('keydown',e=>{
