@@ -5,11 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs",
+    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs && npm run build:rooms",
     "test": "tsx --test tests/*.test.ts",
     "bench": "tsx scripts/benchmark.ts",
     "preview": "vite preview --host 127.0.0.1",
-    "accept": "playwright test"
+    "accept": "playwright test",
+    "build:rooms": "vite build src/connected --base=/ --outDir ../../artifacts/room-site --emptyOutDir",
+    "rooms": "npm run build && tsx scripts/rooms.ts",
+    "controllers": "tsx scripts/controllers.ts",
+    "competition": "tsx src/competition/demo.ts",
+    "capacity": "tsx scripts/capacity.ts",
+    "pack:rooms": "node scripts/room-download.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "6.0.2",
@@ -21,6 +27,7 @@
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
+    "esbuild": "0.28.2",
     "tsx": "4.23.18",
     "typescript": "7.1.2",
     "vite": "8.4.6"

@@ -60,6 +60,10 @@ test('Pages loads at the project subpath, shows its revision and waits for audio
   await page.locator('[data-do=menu]').click()
   await expect(page.locator('#panel')).toContainText('Web build '+revision.slice(0,7))
   expect([...audioRequests],'No audio downloads during navigation or refresh').toEqual([])
+  await page.locator('#panel [data-do=rooms]').click()
+  await expect(page.locator('.room-guide')).toContainText('Public internet matchmaking is still closed')
+  await expect(page.locator('.room-guide a')).toHaveAttribute('href',/Command-Rooms\.zip$/)
+  await page.locator('#panel [data-do=menu]').click()
   await page.locator('#panel [data-do=sound]').click()
   await expect.poll(()=>[...audioRequests].sort()).toEqual(['audio/array.mp3','audio/effects.mp3'])
 

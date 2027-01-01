@@ -628,7 +628,7 @@ function menu(){
  <p>Directional armor lets units turn for free after acting. Front −1 damage, sides +1, rear +2. Diagonals count as sides.</p>
  <button type="submit" class="primary">Start new match</button>
  <p>For pass-and-play, choose two human seats. Reloading hides the hand.</p></form>
- <section class="files">${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
+ <section class="files">${button('rooms',icon('shield')+' Duel rooms')}${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
  ${hotseat()&&live()?'':button('export','Save private recording')}${original?button('compare','Compare branches')+button('original','Return to original'):''}
  <label>Open recording<input type="file" id="open" accept=".json"></label>
  <p>Private recordings include future draws. Resume with the seats chosen above.</p>
@@ -730,6 +730,20 @@ document.addEventListener('click',e=>{
   case 'support':targetChoices(options.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self));break
   case 'splash':targetChoices(options.filter(a=>a.secondary&&a.cell===selected));break
   case 'menu':menu();break
+  case 'rooms':{
+   const local=document.querySelector('meta[name="command-host"][content="local"]')
+   const launch=local?'<a href="/room/start" target="_blank" rel="noopener">Open room lobby ↗</a>':
+    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command-Rooms.zip" target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
+   dialog('Duel rooms',`<section class="room-guide"><small>1v1 · Local host · Unranked</small>
+    <h3>Two players, two private hands</h3>
+    <p>Play on one computer using two browser profiles. Each profile sees its own cards. Public internet matchmaking is still closed.</p>
+    ${local?'':'<p>Extract the room download and run <code>node rooms.mjs</code> in that folder with Node.js 22 or newer. Open the address it prints in both profiles.</p>'}
+    <p>Choose the same pack. Use <strong>Create room</strong> and share the code, or both choose <strong>Find match</strong>. Refresh to reconnect while the host is running.</p>
+    ${launch}
+    <p>Your current skirmish stays here. Room games end when the host closes.</p>
+    ${button('menu',icon('left')+' Game menu')}</section>`)
+   break
+  }
   case 'teams':{
    // A separate group may take the device. Hide the current duel hand
    // immediately and require its owner to reveal it on return.

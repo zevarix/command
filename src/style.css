@@ -540,3 +540,10 @@ dialog:has(.read){width:410px}
  .mixer>div+div{margin-top:6px}
 }
 #game[data-phase=reaction] #orders [data-kind=react]{letter-spacing:0;line-height:1.15;text-wrap:balance}
+
+.room-guide h3{font:600 26px var(--title);margin:12px 0}
+.room-guide small,.room-guide strong{color:var(--cyan)}
+.room-guide p{line-height:1.5}
+.room-guide code{overflow-wrap:anywhere}
+.room-guide a{display:inline-block;background:var(--cyan);color:#061827;padding:11px 15px;border-radius:5px;font-weight:700;text-decoration:none}
+.room-guide a:hover,.room-guide a:focus-visible{background:#fff}

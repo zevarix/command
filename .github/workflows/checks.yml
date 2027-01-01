@@ -29,6 +29,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - name: Room capacity and portable host
+        run: |
+          npm run capacity
+          npm run pack:rooms
       - run: npx playwright install --with-deps --only-shell chromium
       - name: Offline game, touch controls and saved positions
         run: |

@@ -4,13 +4,23 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.5/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
 For offline play, open the downloaded file in a desktop browser. It includes the board, art, rules, soundtrack and computer opponents. Some browsers limit storage for local files, so keep a private recording for important matches. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
 ![The Breach Operator at C3 has two actions, even with just one command point. Blue tiles show available moves.](docs/relay-station-07.jpg)
+
+## Connected Command
+
+**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
+
+Rooms use an overhead board. The 3D game in Pages and Command.html keeps its own offline saves. All browser play is unranked. The local host opens no public queue.
+
+- [Capacity](docs/capacity.md) measures four simultaneous games and closes admission when the available budget falls short.
+- [Controller comparison](docs/controllers.md) runs Tactical and Rush through the same local API on matched shuffles. Try `npm run controllers -- 25 275`. Keep the output private.
+- [Closed competition](docs/competition.md) separates human and AI results for an organizer-approved roster. Try `npm run competition` for a paired AI series.
 
 ## Practice
 
@@ -106,7 +116,7 @@ node e2e/shield-link.cjs
 - [Foundations](src/stargazer) provides card data, starter decks and preview designs. [The manifest](src/stargazer/manifest.json) supplies the map and duel rules. See the [pack contract](docs/pack-format.md) and [second pack](src/second-pack.ts).
 - [Local seat API](docs/local-api.md) documents the opt-in, loopback-only controller interface. Run `npm run bench -- 64` for a built-in opponent comparison. Keep model keys in your own controller.
 - [Campaign and milestones](https://github.com/zevarix/command/issues/1) track playable lessons, content tools and community play.
-- Community matchmaking and ranked play are future work. All current modes run locally.
+- [Room host](src/connected/host.ts) serves only local browsers. A public internet service and persistent ladders remain future work.
 
 ## Credits and licensing
 
