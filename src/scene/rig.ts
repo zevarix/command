@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { BoardMap } from '../types'
 import { center } from './terrain'
 import { sides } from './metal'
+import { holdToRead } from '../controls'
 
 export type CameraAction = 'reset' | 'top' | 'left' | 'right' | 'in' | 'out'
 export type Projection = { x: number; y: number; size: number }
@@ -41,6 +42,7 @@ export class Rig {
   ) {
     const canvas = renderer.domElement
     const { signal } = this.listeners
+    holdToRead(canvas, e => this.indicate(this.hit(e)), signal)
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
     canvas.addEventListener('pointerdown', this.press, { signal })
     canvas.addEventListener('pointermove', this.move, { signal })

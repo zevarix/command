@@ -4,6 +4,13 @@ import '@fontsource/barlow-condensed/latin-600.css'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
+import './duel.css'
+import {installControls} from './controls'
+import {showShelf,shelf} from './shelf-view'
+import './compare.css'
+import {showComparison,examplePair} from './compare'
+import {Practice} from './practice'
+import {trainingUI, chooseLesson, rememberDrill, lastDrill} from './training'
 import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,art } from './ui'
 import { pack, setup, names } from './pack'
 import { Match } from './replay'
@@ -24,7 +31,8 @@ let replay:number|null=null, running=false, speed=1, original:Match|undefined
 let timer:number|undefined
 const mixer=new Mixer(soundUI)
 let v:Observation, options:Action[]=[], ready:Action[]=[], preview:Observation|undefined, start:Action|undefined
-const live=()=>replay===null&&!game.result
+let practice:Practice|undefined, review:number|null=null
+const live=()=>!practice&&replay===null&&!game.result
 const canPlay=()=>live()&&!hidden&&modes[game.decision]==='human'
 const hotseat=()=>Object.values(modes).every(m=>m==='human')
 const piece=(id?:string)=>v.pieces.find(p=>p.id===id)
@@ -89,6 +97,7 @@ function saveWarning(){
  }[autosave.problem]
 }
 function checkpoint(){
+ if(practice)return
  const problem=autosave.problem
  autosave.write({game,modes,original})
  if(autosave.problem!==problem)notify(autosave.problem?'Autosave off · Check Game menu':'Autosave restored')
@@ -113,7 +122,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted){shieldHand();checkTab();s
 
 function schedule(){
  clearTimeout(timer)
- if(hidden||panel.open||document.hidden)return
+ if(practice||hidden||panel.open||document.hidden)return
  if(replay!==null&&running){
   if(replay>=game.length){running=false;return}
   timer=window.setTimeout(()=>{
@@ -164,6 +173,12 @@ function cycle(direction:number){
  draw()
 }
 function pick(cell:number){
+ if(practice){
+  const a=options.find(o=>o.cell===cell)
+  if(a)practiceOrder(a.id)
+  else if(!practice.done&&review===null)notify(practice.lesson.goal)
+  return
+ }
  if(hidden||game.result&&replay===null)return
  const matches=options.filter(a=>a.cell===cell)
  // A miniature is always a selection. Only empty destinations and explicit
@@ -188,7 +203,7 @@ function pick(cell:number){
  if(selected!==null||cardIndex!==null)returnToUnit()
 }
 function selectCard(i:number){
- if(!v.hand[i]||hidden||game.result&&replay===null||replay!==null)return
+ if(practice||!v.hand[i]||hidden||game.result&&replay===null||replay!==null)return
  mixer.cue(['select'])
  selected=null;cardIndex=i;draw()
 }
@@ -201,15 +216,54 @@ function targetChoices(actions:Action[]){
  dialog('Choose a target',`<section class="choices">${actions.map(a=>a.secondary?targetOrder(a):actionBtn(a,a.label+' '+pos(a.cell!))).join('')}</section>`)
 }
 function seatHUD(id:string){
- const p=v.players[id],idx=modes[id]==='human'?(hotseat()?'Player '+id:'You'):modes[id]==='easy'?'AI · Cadet':'AI · Tactical'
+ const p=v.players[id],idx=practice?(id==='A'?'You':'Drill'):modes[id]==='human'?(hotseat()?'Player '+id:'You'):modes[id]==='easy'?'AI · Cadet':'AI · Tactical'
  return `<div class="commander ${id} ${v.decision===id?'turn':''}">
   <div class="crest">${mark(p.deck)}</div>
   <div class="identityLine"><b>${title(id)}</b><small>${idx} · ${p.cp} CP · ${p.handCount} cards</small></div>
   <div class="score">${p.vp}<small> VP</small></div></div>`
 }
+function beginPractice(p:Practice){
+ practice=p;review=null;running=false
+ mixer.stopEffects();close();draw()
+}
+function exitPractice(){
+ practice=undefined;review=null;rememberDrill()
+ mixer.stopEffects();close()
+ if(hotseat()&&!game.result)hidden=true
+ draw()
+}
+function practiceOrder(id:string){
+ if(!practice||review!==null||!practice.orders.some(o=>o.id===id))return
+ const events=practice.play(id)
+ close()
+ draw()
+ mixer.cue(cuesFor(events,'A'))
+}
+function drillView(p:Practice){
+ clearTimeout(timer)
+ rememberDrill(p,review)
+ v=review===null?p.match.view('A'):p.original.at(review,'A')
+ const moves=review===null?p.orders:[]
+ options=moves.filter(a=>a.kind==='deploy'||a.kind==='move')
+ const focus=v.pieces.find(a=>a.card==='R02'&&a.owner==='A')?.cell??null
+ trainingUI(p,review)
+ map.render(v,focus,options,[],false)
+}
 function draw(implicit=false){
+ if(practice)drillView(practice)
+ else{
+  delete $('game').dataset.lesson
+  v=game.at(replay??game.length,hidden?'spectator':perspective)
+ }
  const viewing=replay!==null
- v=game.at(replay??game.length,hidden?'spectator':perspective)
+ $('game').dataset.revision=String(v.revision)
+ $('game').dataset.round=String(v.round)
+ $('game').dataset.seat=v.decision
+ $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / 08</span></b></div>`+seatHUD('B')
+ $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
+ mixer.follow(v.round,hidden)
+ soundUI()
+ if(practice)return
  const my=viewing?v.players[v.decision]:v.players[v.self]??v.players[v.decision],active=canPlay()
  const legal=active?v.legal:[]
  ready=legal.filter(a=>a.kind==='activate')
@@ -237,18 +291,11 @@ function draw(implicit=false){
  const msg=log.at(-1)?.text
  let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
  $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
- $('game').dataset.revision=String(v.revision)
- $('game').dataset.round=String(v.round)
- $('game').dataset.seat=v.decision
- $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / 08</span></b></div>`+seatHUD('B')
- $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
- mixer.follow(v.round,hidden)
- soundUI()
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
  $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>Relay Station <span>07</span></h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
     `<div class="mission"><small>Mission</small><h2>Control the relays</h2><p>Hold a gold tile at round end for <b>1 VP</b>. The center also grants <b>+1 CP</b> next round.</p><p>Reach 8 VP or lead after 8 rounds.</p></div>`}
-  ${tool('manual','book','How to play',true)}`
+  ${tool('lessons','flag','Practice',true)}`
  $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>First to 8 VP</h2>
   <div class="sites">${pack.map.tiles.map((t,n)=>['objective','relay'].includes(t)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
   <p>Each held site scores 1 VP at round end.</p></div>
@@ -312,9 +359,9 @@ function draw(implicit=false){
    const ability=targets.find(a=>a.kind==='ability')
    const support=targets.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self)
    const aid=support.length?support[0].label+(support.length===1?' '+pos(support[0].cell!):''):''
-   const assist=aid?'Use '+aid:ability?.label.startsWith('Create ')?'Build on green · 1 CP':'Mark on green'
+   const assist=aid?'Use '+aid:ability?.label.startsWith('Create ')?'Build on ★ · 1 CP':'Mark ★ targets'
    const mark=attack&&ability?.label==='Mark'
-   const choices=[move&&'Move to a blue tile',attack&&(mark?'Attack or mark':'Attack red targets'),ability&&!mark&&assist]
+   const choices=[move&&'Move to › tiles',attack&&(mark?'Attack or mark':'Attack ◎ targets'),ability&&!mark&&assist]
    prompt=choices.filter(Boolean).join(' · ')
    const actions=orders.filter(a=>a.kind==='guard'||(a.kind==='finish'&&!start)||(a.kind==='ability'&&a.cell===focus))
    if(aid)buttons=support.length===1?actionBtn(support[0],aid):button('support',esc(aid)+'…')
@@ -325,7 +372,7 @@ function draw(implicit=false){
    buttons+=actions.map(a=>actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')).join('')
   }else{
    const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':'pass to continue'
-   prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a green target':'Deploy '+chosen.name+' on a + tile'):
+   prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a ★ target':'Deploy '+chosen.name+' on a + tile'):
     chosen.cost>my.cp?'Need '+(chosen.cost-my.cp)+' more CP · '+nextCard:chosen.effect==='cover'?'Reaction only · '+nextCard:'No target · '+nextCard:
     'Choose a card to play'
 
@@ -340,9 +387,9 @@ function draw(implicit=false){
    buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'',consequence)
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
- const back=!!(other||chosen)&&(!!unit||!!ready.length)
+ const back=!!(other||chosen)&&(!!unit||!!ready.length||!!v.pending)
  if(active&&(back||ready.length>1)){
-  const label=back?'Back to unit':'Next unit'
+  const label=back?(v.pending?'Back to defense':'Back to unit'):'Next unit'
   cycleButton=`<button data-do="next-unit" title="${label} (N) · Previous (Q)" aria-label="${label}" aria-keyshortcuts="N E"><b>${label}</b>${icon(back?'left':'next')}</button>`
  }
  const ap=unitLabel?'<strong>'+unit!.ap+' AP</strong>':''
@@ -366,10 +413,10 @@ function seek(n:number){
  mixer.stopEffects()
  running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;selected=null;draw()
 }
-function restart(m:Match,controllers:Modes,parent?:Match,persist=true){
+function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=false){
  mixer.stopEffects()
  original=parent
- game=m;modes=controllers;hidden=false;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
+ game=m;modes=controllers;hidden=shield&&hotseat()&&!game.result;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
  if(canPlay()&&!game.length)cardIndex=0
  if(persist)checkpoint()
@@ -394,7 +441,11 @@ function resume(){
    }
   }
  }
+ const pending=lastDrill()
+ if(pending&&!hidden){practice=pending.p;review=pending.review}
+ else if(hidden)rememberDrill()
  draw()
+ if(practice)return
  if(autosave.problem)notify('Autosave off · Check Game menu')
  else if(saved&&!hidden&&!game.result)notify('Match restored · Round '+pad(v.round))
 }
@@ -417,24 +468,67 @@ function download(recovery=false){
  const a=document.createElement('a');a.href=url;a.download='Command-'+(recovery?'earlier':game.id)+'.private.json';a.click()
  setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
+// Switching back to the parent must keep even a finished child recoverable.
+function revisit(source:Match,n:number,again=false){
+ try{
+  if(!autosave.check()||autosave.problem==='incompatible')throw Error('Save conflict')
+  shelf.keep({game,modes,original},replay)
+  autosave.write({game:source,modes})
+  if(autosave.problem)throw Error('Could not save')
+ }catch{
+  dialog('Branch kept open',`<p>Could not save both lines. Check the shelf for free space or refresh if another tab updated this game.</p>${button('shelf','Save shelf')}`)
+  return
+ }
+ restart(source,modes,undefined,false)
+ seek(n)
+ if(again)forkDialog()
+}
+function forkDialog(){
+ running=false;draw()
+ dialog('Take Command',`<section class="choices"><p>Branch at decision ${replay}. The original stays available in the game menu. Alternate outcomes are unranked.</p>
+    ${button('as-A','Play seat A vs AI','primary')}${button('as-B','Play seat B vs AI','primary')}${button('as-both','Control both seats')}</section>`)
+}
+function saveShelf(){
+ const active={game,modes,original}
+ showShelf({current:practice??active,cursor:replay,back:menu,restore(data){
+  if(data instanceof Practice){beginPractice(data);return}
+  if(!autosave.check()||autosave.problem==='incompatible')
+    throw Error('Check the current autosave in Game menu before restoring a match.')
+  if(game.length||game.branch||autosave.saved)shelf.keep(active,replay)
+  // Write the validated copy before changing the visible board. A quota failure
+  // leaves this tab in its original state, including a paused practice session.
+  autosave.write(data)
+  if(autosave.problem)throw Error('Could not replace autosave. The current game is still open.')
+  practice=undefined;review=null;rememberDrill()
+  restart(data.game,data.modes,data.original,false,true)
+  if(data.cursor!==null)seek(data.cursor)
+  notify('Restored from shelf')
+ }})
+}
 function menu(){
+ if(practice){
+  dialog('Practice menu',`<section class="choices"><p>Your match is paused. Leave practice to resume it.</p>
+  ${button('shelf','Save shelf')}${button('lessons','Choose exercise')}${button('retry','Retry')}${button('exit-lesson','Exit practice','primary')}</section>`)
+  return
+ }
  const revision=document.querySelector<HTMLMetaElement>('meta[name="command-revision"]')?.content
  const web=revision?`<small>Web build ${esc(revision.slice(0,7))}</small>`:''
  const status=autosave.problem?'Autosave off':autosave.saved?'Saved in this browser · Round '+pad(game.view().round):'Autosave on'
- const info=saveWarning()||'Refresh to resume. This browser keeps one match, including both hands.'
+ const info=saveWarning()||'Refresh to resume. Use the shelf to keep more than one match.'
+ const requirements=autosave.requirements()
  const settings=game.exportPrivate().setup
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
  const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
- dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${info}</p></section>
+ dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${esc(info)}</p>${requirements?'<p>Saved with '+esc(requirements)+'</p>':''}</section>
  ${mixerPanel()}
- <form id="setup"><div class="menurow"><b>Local skirmish</b></div>
+ <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('shelf',icon('save')+' Save shelf')}</div>
  ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{response:names.response,security:names.security},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
  <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" required min="0" max="4294967295" value="${hotseat()&&live()?Math.floor(Math.random()*100000):settings.seed}"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
  <button type="submit" class="primary">Start new match</button>
  <p>For pass-and-play, choose two human seats. Reloading hides the hand.</p></form>
  <section class="files">${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
- ${hotseat()&&live()?'':button('export','Save private recording')}${original?button('original','Return to original'):''}
+ ${hotseat()&&live()?'':button('export','Save private recording')}${original?button('compare','Compare branches')+button('original','Return to original'):''}
  <label>Open recording<input type="file" id="open" accept=".json"></label>
  <p>Private recordings include future draws. Resume with the seats chosen above.</p>
  <p id="error" role="alert"></p></section>
@@ -474,6 +568,29 @@ document.addEventListener('click',e=>{
  if(!el)return
  const {do:key,hand,card,piece:id,action}=el.dataset
  if(hidden&&key!=='reveal')return
+ if(el.dataset.lessonId){beginPractice(new Practice(el.dataset.lessonId));return}
+ if(el.dataset.drillAction){practiceOrder(el.dataset.drillAction);return}
+ if(key==='example'){
+  const [source,alternate]=examplePair()
+  showComparison(source,alternate,()=>beginPractice(new Practice('hold')),n=>{
+   beginPractice(new Practice('hold'));review=n;draw()
+  })
+  return
+ }
+ if(key==='shelf'){saveShelf();return}
+ if(key==='lessons'){chooseLesson();return}
+ if(key==='exit-lesson'){if(practice)exitPractice();else close();return}
+ if(practice){
+  const p=practice
+  switch(key){
+   case 'retry':p.retry();beginPractice(p);return
+   case 'hint':dialog(p.lesson.title,`<div class="choices"><p>${esc(p.lesson.hint)}</p>${button('close','Got it','primary')}</div>`);return
+   case 'watch-source':review=15;draw();return
+   case 'advance-source':review=review===p.original.length?15:review!+1;draw();return
+   case 'aim-lesson':dialog('Choose a tile',`<section class="choices">${options.map(a=>`<button data-drill-action="${a.id}">${pos(a.cell!)}</button>`).join('')}</section>`);return
+   case 'log':dialog('Practice log',`<section class="events">${(review===null?p.match.events():p.original.events(review)).reverse().map(e=>`<p>${esc(e.text)}</p>`).join('')}</section>`);return
+  }
+ }
  if(hand!==undefined){selectCard(+hand);return}
  if(card){inspect(card,piece(id),!!id&&v.activation?.piece===id);return}
  if(action&&canPlay()){
@@ -485,7 +602,9 @@ document.addEventListener('click',e=>{
  if(key.startsWith('cam-')){map.camera(key.slice(4) as keyof typeof bindings);return}
  switch(key){
   case 'reveal':perspective=game.decision;hidden=false;draw();break
-  case 'manual':showManual();break
+  case 'manual':showManual()
+   panel.querySelector('.learn')!.insertAdjacentHTML('afterbegin',`<button class="practice-link" data-do="lessons">${icon('flag')} Practice · Four short exercises</button>`)
+   break
   case 'next-unit':{
    const keyboard=el.matches(':focus-visible')
    cycle(1)
@@ -514,7 +633,13 @@ document.addEventListener('click',e=>{
    restart(new Match(pack,setup(275)),{A:'human',B:'standard'},undefined,false)
    notify('Local save cleared')
   },true);break
-  case 'original':if(original)confirmChange('Return to original',()=>{restart(original!,modes);seek(0)});break
+  case 'compare':if(original){
+   const source=original
+   showComparison(source,game,
+    n=>confirmChange('Branch again',()=>revisit(source,n,true)),
+    n=>confirmChange('View original',()=>revisit(source,n)))
+   }break
+  case 'original':if(original)confirmChange('Return to original',()=>revisit(original!,0));break
   case 'replay':if(game.result){close();seek(0)}break
   case 'back':seek(replay!-1);break
   case 'step':seek(replay!+1);break
@@ -524,9 +649,7 @@ document.addEventListener('click',e=>{
   }
   case 'speed':speed=speed===4?1:speed*2;draw();break
   case 'toggle':if(replay===game.length)replay=0;running=!running;draw();break
-  case 'fork':running=false;draw()
-   dialog('Take Command',`<section class="choices"><p>Branch at decision ${replay}. The original stays available in the game menu. Alternate outcomes are unranked.</p>
-    ${button('as-A','Play seat A vs AI','primary')}${button('as-B','Play seat B vs AI','primary')}${button('as-both','Control both seats')}</section>`);break
+  case 'fork':forkDialog();break
   case 'as-A':case 'as-B':case 'as-both':{
    restart(game.fork(replay!),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},game);break
   }
@@ -534,7 +657,7 @@ document.addEventListener('click',e=>{
  }
 })
 document.addEventListener('keydown',e=>{
- if(hidden||panel.open||game.result&&replay===null)return
+ if(practice||hidden||panel.open||game.result&&replay===null)return
  if(replay!==null){
   if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();running=!running;draw()}
   return
@@ -548,4 +671,5 @@ document.addEventListener('keydown',e=>{
  }
  if(/^[1-7]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey)selectCard(+e.key-1)
 })
+installControls()
 resume()

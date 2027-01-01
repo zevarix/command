@@ -55,6 +55,7 @@ test('unknown content preserves the existing save and offers the earlier solo re
   const tab=open()
   assert.equal(tab.read(old),undefined)
   assert.equal(tab.problem,'incompatible')
+  assert.match(tab.requirements(),/command.duel@1.*stargazer.foundations@0.1.0/)
   assert.deepEqual(tab.recovery(),controls.A==='human'?undefined:game.exportPrivate())
   tab.write({game:new Match(old,setup(1)),modes})
   assert.equal(data.get(saveKey),prior)

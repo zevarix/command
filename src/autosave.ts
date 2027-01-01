@@ -3,17 +3,17 @@ import type { Pack } from './types'
 
 export type Mode='human'|'easy'|'standard'
 export type Modes=Record<string,Mode>
-type Session={game:Match;modes:Modes;original?:Match}
-type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot}
+export type Session={game:Match;modes:Modes;original?:Match}
+export type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot}
 type Focus={tile:number|null;selected:number|null;cardIndex:number|null;replay:number|null}
 type Slot=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 // Keep one slot across web builds. The engine verifies content and rules compatibility.
 export const saveKey='command.stargazer.autosave'
 const focusKey=saveKey+'.focus'
-const maxSize=4_100_000
+export const maxSize=4_100_000
 const validMode=(m:unknown)=>m==='human'||m==='easy'||m==='standard'
 
-function restore(pack:Pack,data:Save):Session{
+export function restore(pack:Pack,data:Save):Session{
  if(data?.format!=='command.autosave/1'||!validMode(data.modes?.A)||!validMode(data.modes?.B)||
     Object.keys(data.modes).length!==2)throw Error('Unknown save format')
  const game=Match.restore(pack,data.position)
@@ -26,7 +26,10 @@ function restore(pack:Pack,data:Save):Session{
  return {game,modes:data.modes,original}
 }
 
-// Access to storage itself can throw, including on a local file or a restricted browser.
+export function capture({game,modes,original}:Session):Save{
+ return {format:'command.autosave/1',position:game.snapshot(),modes,original:original?.snapshot()}
+}
+
 export class Autosave {
  #last:string|null=null
  #tip=''
@@ -57,14 +60,13 @@ export class Autosave {
  write({game,modes,original}:Session){
   if(this.problem&&this.problem!=='write')return
   try{
-   const position=game.snapshot()
-   const save:Save={format:'command.autosave/1',position,modes,original:original?.snapshot()}
+   const save=capture({game,modes,original})
    const raw=JSON.stringify(save)
    if(raw.length>maxSize)throw Error('Save too large')
    if(!this.check())return
    this.#storage().setItem(saveKey,raw)
    this.#last=raw
-   this.#tip=position.hash
+   this.#tip=save.position.hash
    this.problem=null
   }catch{this.problem='write'}
  }
@@ -75,6 +77,15 @@ export class Autosave {
    this.#last=null;this.#tip='';this.problem=null
    return true
   }catch{this.problem='unavailable';return false}
+ }
+ requirements(){
+  if(this.problem!=='incompatible'||!this.#last||this.#last.length>maxSize)return ''
+  try{
+   const tape=JSON.parse(this.#last)?.position?.tape
+   const ids=[tape?.rules,tape?.pack,tape?.content]
+   if(ids.every(x=>typeof x==='string'&&x.length<=100))return ids.join(' · ')
+  }catch{}
+  return ''
  }
  // If a build cannot read an earlier solo recording, preserve a copy for its original build.
  recovery(){

@@ -4,13 +4,17 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.3/Command.html) · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.4/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
 For offline play, open the downloaded file in a desktop browser. It includes the board, art, rules, soundtrack and computer opponents. Some browsers limit storage for local files, so keep a private recording for important matches. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
 ![The Breach Operator at C3 has two actions, even with just one command point. Blue tiles show available moves.](docs/relay-station-07.jpg)
+
+## Practice
+
+Open **Game menu → Practice → Hold D4**. A Heavy Brute is about to hit your scout. Spend 1 CP on Cover Protocol or decline, then inspect the damage and relay control. Choose **Retry** to change the order and **Compare outcomes** to see where the example replays diverge. The remaining drills teach deployment, initiative and scoring. Exit returns to the waiting match. Reload in the same tab to resume a drill during solo play.
 
 ## Your first match
 
@@ -24,21 +28,33 @@ The menu offers two local players on one device, two computer difficulties, AI e
 
 Drag to orbit, right-drag to pan and scroll or pinch to zoom. Use the grid button for an overhead view. Press 1–7 for cards. Tab to the board, use the arrow keys and press Enter to select. Browsers without WebGL can use the 2D board.
 
+Hold a tile on a touchscreen to read its terrain and available orders. Symbols distinguish movement (›), attacks (◎), abilities (★) and deployment (+). Keyboard shortcuts are **G** for grid, **H** for hand, **O** for orders and **I** for details or a hint.
+
+With a standard gamepad, press a button to connect. Use the D-pad or left stick to move focus, A to choose, B to go back, X for orders, Y for details, and the bumpers to cycle ready units. Left trigger focuses the hand and right trigger focuses the board. Menu opens settings and View shows controls. Some browsers need a click or keypress to start sound.
+
 ## Music and effects
 
 Use the speaker beside **Game menu** to enable sound. The game starts silent on a fresh device. Open **Game menu** for separate music and effects levels. Your browser remembers the mix and waits for an interaction after refresh. Background tabs pause playback.
 
 **The Quiet Array** plays through round five. **Burn Window** takes over in round six. The 15 effects distinguish selection, movement, attacks, damage, defense and results. A shot can leave a reaction pending. The impact follows the decision. The timeline stays quiet while scrubbing with music turned down.
 
-## Recordings
+## Saves and recordings
 
-Command keeps one match in this browser, including both hands, pending reactions and the original recording of an in-game branch. Pass-and-play always resumes behind the handoff screen. **Game menu → Clear local save** removes the match and resets the board. Starting a new match or opening a recording replaces the local save. The game asks first if a match is in progress.
+Command autosaves the active match in this browser, including both hands, pending reactions and the original recording of an in-game branch. Pass-and-play always resumes behind the handoff screen. **Game menu → Clear local save** removes the match and resets the board. Starting a new match or opening a recording replaces the local save. The game asks first if a match is in progress.
+
+**Game menu → Save shelf** keeps named copies of skirmishes, practice attempts and replay branches. Restore a copy to play from that position. The shelf preserves the displaced match and leaves the copy intact. Choose **Export** to back up a slot, including its parent replay when available, and **Import copy** to add it to another shelf. Unfinished hotseat copies stay local. Removing a copy leaves the active match alone. Use one playing tab at a time. The game checks for changed saves before writing, but simultaneous edits are not transactional.
 
 Saves stay on the device. Clearing site data or closing a private browsing session can remove them. If storage is blocked or full, the game warns you. If a rules or content update makes a save incompatible, Command leaves it untouched. When available, **Save earlier recording** lets you keep the solo recording for a compatible build.
 
 Use **Save private recording** to back up a solo game or move it between browsers, devices and the offline file. **Open recording** resumes an unfinished match with the chosen controllers. Finished games support playback, round jumps and **Take Command**, which starts an unranked branch at a decision you choose. The original stays available in the menu.
 
+For a branch created with **Take Command**, choose **Game menu → Compare branches**. The shared decision comes from the validated orders. Switch between the next order and latest positions to compare HP, CP, VP and relay control. Returning to the parent keeps a copy of the current branch on the shelf.
+
 A private recording contains both hands and future draws. Keep it local during play. Shared-device play assumes trusted participants. The two included example games were generated with scripted players.
+
+## Balance study
+
+[4,096 games in 2,048 matched pairs](docs/opening-study.md) tested an extra command point for the second player. The published duel rules keep both seats at 5 CP.
 
 ## Build from source
 

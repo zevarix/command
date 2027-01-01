@@ -1,0 +1,38 @@
+/* A physical focus ring remains visible over a lit tile and in monochrome. */
+:root[data-pad] :is(button,input,summary,select):focus,
+#game .tile:focus-visible,#game .handcard:focus-visible {
+  outline:3px solid white;
+  outline-offset:2px;
+  box-shadow:0 0 0 7px #030914;
+}
+#game .tile:is(:focus-visible,:focus-within) {z-index:3}
+#projection {overflow:clip}
+#tooltip {width:max-content;max-width:min(265px,94vw);text-transform:none;z-index:9}
+#projection .tile .order-symbol {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:absolute;
+  top:42%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  min-width:1.25em;
+  height:1.25em;
+  border-radius:.35em;
+  color:white;
+  background:#061422ed;
+  border:1px solid #c2dcec;
+  padding:0 .14em;
+  line-height:1;
+  font:bold clamp(12px,calc(var(--s)*.21),18px)/1 'Barlow',sans-serif;
+  pointer-events:none;
+}
+#projection .tile[data-legal=move] .order-symbol {font-family:var(--title);font-size:clamp(14px,calc(var(--s)*.26),23px);height:1em;min-width:1em}
+#projection .tile[data-owner]:not([data-owner='']) .order-symbol {top:23%;left:76%}
+.flat #projection .tile[data-owner]:not([data-owner='']) .order-symbol {top:83%;left:50%}
+.flat #projection .tile:is([data-legal=move],[data-legal=deploy]):before {content:none}
+.flat #projection .tile:is(.cover,.relay,.objective)[data-legal=move] .order-symbol {left:78%;top:72%}
+@media(forced-colors:active) {
+  #projection .tile .order-symbol {color:CanvasText;background:Canvas;border-color:CanvasText}
+  #projection .tile:focus {outline-color:Highlight}
+}

@@ -1,0 +1,819 @@
+{
+  "format": "command.openings/1",
+  "ranked": false,
+  "content": "85e09edeeceee484",
+  "rules": "command.duel@1",
+  "start": 129,
+  "count": 128,
+  "games": 4096,
+  "perOrder": {
+    "standard/standard": {
+      "pairs": 512,
+      "seeds": 128,
+      "baseline": {
+        "games": 512,
+        "firstWDL": [
+          250,
+          32,
+          230
+        ],
+        "firstScore": 0.519531,
+        "firstVpMargin": 0.132813,
+        "responseScore": 0.53125,
+        "rounds": 7.082031,
+        "roundOne": {
+          "passes": 2.246094,
+          "passesWithPlay": 0.578125,
+          "secondDeploys": 1.496094,
+          "secondBank": 0.832031,
+          "firstCard": {
+            "R05": 10,
+            "S01": 26,
+            "R03": 50,
+            "S03": 36,
+            "R06": 64,
+            "S02": 120,
+            "R01": 20,
+            "S04": 74,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondCard": {
+            "S01": 26,
+            "R05": 10,
+            "S03": 36,
+            "R03": 50,
+            "S02": 120,
+            "R06": 64,
+            "S04": 74,
+            "R01": 20,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondColumn": {
+            "D": 512
+          }
+        },
+        "roundTwoSecondScoresD4": 0.570313
+      },
+      "challenger": {
+        "games": 512,
+        "firstWDL": [
+          202,
+          22,
+          288
+        ],
+        "firstScore": 0.416016,
+        "firstVpMargin": -0.742188,
+        "responseScore": 0.548828,
+        "rounds": 6.941406,
+        "roundOne": {
+          "passes": 2.410156,
+          "passesWithPlay": 0.59375,
+          "secondDeploys": 1.859375,
+          "secondBank": 0.667969,
+          "firstCard": {
+            "R05": 10,
+            "S01": 26,
+            "R03": 50,
+            "S03": 36,
+            "R06": 64,
+            "S02": 120,
+            "R01": 20,
+            "S04": 74,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondCard": {
+            "S01": 24,
+            "R05": 10,
+            "S03": 38,
+            "R03": 50,
+            "S02": 120,
+            "R06": 64,
+            "S04": 74,
+            "R01": 20,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondColumn": {
+            "D": 512
+          }
+        },
+        "roundTwoSecondScoresD4": 0.582031
+      },
+      "baselineFirst": {
+        "mean": 0.519531,
+        "approx95": [
+          0.472901,
+          0.566162
+        ]
+      },
+      "challengerFirst": {
+        "mean": 0.416016,
+        "approx95": [
+          0.367929,
+          0.464102
+        ]
+      },
+      "pairedChange": {
+        "firstScore": {
+          "mean": -0.103516,
+          "approx95": [
+            -0.148835,
+            -0.058196
+          ]
+        },
+        "firstVpMargin": {
+          "mean": -0.875,
+          "approx95": [
+            -1.195254,
+            -0.554746
+          ]
+        },
+        "responseScore": {
+          "mean": 0.017578,
+          "approx95": [
+            -0.026638,
+            0.061794
+          ]
+        },
+        "passes": {
+          "mean": 0.164063,
+          "approx95": [
+            0.100578,
+            0.227547
+          ]
+        },
+        "secondDeploys": {
+          "mean": 0.363281,
+          "approx95": [
+            0.300164,
+            0.426398
+          ]
+        },
+        "secondD4": {
+          "mean": 0.011719,
+          "approx95": [
+            -0.001437,
+            0.024875
+          ]
+        }
+      },
+      "changedWinnerOrDraw": 96,
+      "changedSecondCard": 2
+    },
+    "easy/easy": {
+      "pairs": 512,
+      "seeds": 128,
+      "baseline": {
+        "games": 512,
+        "firstWDL": [
+          239,
+          17,
+          256
+        ],
+        "firstScore": 0.483398,
+        "firstVpMargin": -0.076172,
+        "responseScore": 0.731445,
+        "rounds": 7.03125,
+        "roundOne": {
+          "passes": 2.257813,
+          "passesWithPlay": 0.578125,
+          "secondDeploys": 1.484375,
+          "secondBank": 0.777344,
+          "firstCard": {
+            "R05": 72,
+            "S06": 12,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "R03": 42,
+            "S04": 78,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondCard": {
+            "S06": 12,
+            "R05": 72,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "S04": 78,
+            "R03": 42,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondColumn": {
+            "D": 494,
+            "E": 14,
+            "G": 4
+          }
+        },
+        "roundTwoSecondScoresD4": 0.296875
+      },
+      "challenger": {
+        "games": 512,
+        "firstWDL": [
+          219,
+          21,
+          272
+        ],
+        "firstScore": 0.448242,
+        "firstVpMargin": -0.544922,
+        "responseScore": 0.719727,
+        "rounds": 6.910156,
+        "roundOne": {
+          "passes": 2.425781,
+          "passesWithPlay": 0.578125,
+          "secondDeploys": 1.800781,
+          "secondBank": 0.675781,
+          "firstCard": {
+            "R05": 72,
+            "S06": 12,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "R03": 42,
+            "S04": 78,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondCard": {
+            "S06": 12,
+            "R05": 72,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "S04": 78,
+            "R03": 42,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondColumn": {
+            "D": 494,
+            "E": 14,
+            "G": 4
+          }
+        },
+        "roundTwoSecondScoresD4": 0.322266
+      },
+      "baselineFirst": {
+        "mean": 0.483398,
+        "approx95": [
+          0.449964,
+          0.516833
+        ]
+      },
+      "challengerFirst": {
+        "mean": 0.448242,
+        "approx95": [
+          0.416723,
+          0.479762
+        ]
+      },
+      "pairedChange": {
+        "firstScore": {
+          "mean": -0.035156,
+          "approx95": [
+            -0.072805,
+            0.002493
+          ]
+        },
+        "firstVpMargin": {
+          "mean": -0.46875,
+          "approx95": [
+            -0.832087,
+            -0.105413
+          ]
+        },
+        "responseScore": {
+          "mean": -0.011719,
+          "approx95": [
+            -0.049612,
+            0.026175
+          ]
+        },
+        "passes": {
+          "mean": 0.167969,
+          "approx95": [
+            0.104328,
+            0.23161
+          ]
+        },
+        "secondDeploys": {
+          "mean": 0.316406,
+          "approx95": [
+            0.25504,
+            0.377773
+          ]
+        },
+        "secondD4": {
+          "mean": 0.025391,
+          "approx95": [
+            0.001182,
+            0.049599
+          ]
+        }
+      },
+      "changedWinnerOrDraw": 111,
+      "changedSecondCard": 0
+    },
+    "standard/easy": {
+      "pairs": 512,
+      "seeds": 128,
+      "baseline": {
+        "games": 512,
+        "firstWDL": [
+          416,
+          18,
+          78
+        ],
+        "firstScore": 0.830078,
+        "firstVpMargin": 3.783203,
+        "responseScore": 0.589844,
+        "rounds": 6.689453,
+        "roundOne": {
+          "passes": 2.238281,
+          "passesWithPlay": 0.574219,
+          "secondDeploys": 1.484375,
+          "secondBank": 0.777344,
+          "firstCard": {
+            "R05": 10,
+            "S01": 26,
+            "R03": 50,
+            "S03": 36,
+            "R06": 64,
+            "S02": 120,
+            "R01": 20,
+            "S04": 74,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondCard": {
+            "S06": 12,
+            "R05": 72,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "S04": 78,
+            "R03": 42,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondColumn": {
+            "D": 494,
+            "E": 14,
+            "G": 4
+          }
+        },
+        "roundTwoSecondScoresD4": 0.146484
+      },
+      "challenger": {
+        "games": 512,
+        "firstWDL": [
+          366,
+          20,
+          126
+        ],
+        "firstScore": 0.734375,
+        "firstVpMargin": 2.851563,
+        "responseScore": 0.617188,
+        "rounds": 6.759766,
+        "roundOne": {
+          "passes": 2.398438,
+          "passesWithPlay": 0.570313,
+          "secondDeploys": 1.800781,
+          "secondBank": 0.675781,
+          "firstCard": {
+            "R05": 10,
+            "S01": 26,
+            "R03": 50,
+            "S03": 36,
+            "R06": 64,
+            "S02": 120,
+            "R01": 20,
+            "S04": 74,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondCard": {
+            "S06": 12,
+            "R05": 72,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "S04": 78,
+            "R03": 42,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondColumn": {
+            "D": 494,
+            "E": 14,
+            "G": 4
+          }
+        },
+        "roundTwoSecondScoresD4": 0.160156
+      },
+      "baselineFirst": {
+        "mean": 0.830078,
+        "approx95": [
+          0.795948,
+          0.864208
+        ]
+      },
+      "challengerFirst": {
+        "mean": 0.734375,
+        "approx95": [
+          0.692805,
+          0.775945
+        ]
+      },
+      "pairedChange": {
+        "firstScore": {
+          "mean": -0.095703,
+          "approx95": [
+            -0.135223,
+            -0.056183
+          ]
+        },
+        "firstVpMargin": {
+          "mean": -0.931641,
+          "approx95": [
+            -1.300092,
+            -0.563189
+          ]
+        },
+        "responseScore": {
+          "mean": 0.027344,
+          "approx95": [
+            -0.012218,
+            0.066906
+          ]
+        },
+        "passes": {
+          "mean": 0.160156,
+          "approx95": [
+            0.098729,
+            0.221583
+          ]
+        },
+        "secondDeploys": {
+          "mean": 0.316406,
+          "approx95": [
+            0.25504,
+            0.377773
+          ]
+        },
+        "secondD4": {
+          "mean": 0.013672,
+          "approx95": [
+            -0.006156,
+            0.033499
+          ]
+        }
+      },
+      "changedWinnerOrDraw": 102,
+      "changedSecondCard": 0
+    },
+    "easy/standard": {
+      "pairs": 512,
+      "seeds": 128,
+      "baseline": {
+        "games": 512,
+        "firstWDL": [
+          93,
+          24,
+          395
+        ],
+        "firstScore": 0.205078,
+        "firstVpMargin": -3.443359,
+        "responseScore": 0.617188,
+        "rounds": 6.767578,
+        "roundOne": {
+          "passes": 2.265625,
+          "passesWithPlay": 0.582031,
+          "secondDeploys": 1.496094,
+          "secondBank": 0.832031,
+          "firstCard": {
+            "R05": 72,
+            "S06": 12,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "R03": 42,
+            "S04": 78,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondCard": {
+            "S01": 26,
+            "R05": 10,
+            "S03": 36,
+            "R03": 50,
+            "S02": 120,
+            "R06": 64,
+            "S04": 74,
+            "R01": 20,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondColumn": {
+            "D": 512
+          }
+        },
+        "roundTwoSecondScoresD4": 0.568359
+      },
+      "challenger": {
+        "games": 512,
+        "firstWDL": [
+          83,
+          11,
+          418
+        ],
+        "firstScore": 0.172852,
+        "firstVpMargin": -4.080078,
+        "responseScore": 0.600586,
+        "rounds": 6.529297,
+        "roundOne": {
+          "passes": 2.4375,
+          "passesWithPlay": 0.601563,
+          "secondDeploys": 1.859375,
+          "secondBank": 0.667969,
+          "firstCard": {
+            "R05": 72,
+            "S06": 12,
+            "S03": 80,
+            "S02": 68,
+            "R01": 28,
+            "R03": 42,
+            "S04": 78,
+            "R02": 92,
+            "S05": 18,
+            "R04": 12,
+            "R06": 10
+          },
+          "secondCard": {
+            "S01": 24,
+            "R05": 10,
+            "S03": 38,
+            "R03": 50,
+            "S02": 120,
+            "R06": 64,
+            "S04": 74,
+            "R01": 20,
+            "R02": 106,
+            "R04": 6
+          },
+          "secondColumn": {
+            "D": 512
+          }
+        },
+        "roundTwoSecondScoresD4": 0.578125
+      },
+      "baselineFirst": {
+        "mean": 0.205078,
+        "approx95": [
+          0.168951,
+          0.241205
+        ]
+      },
+      "challengerFirst": {
+        "mean": 0.172852,
+        "approx95": [
+          0.138464,
+          0.207239
+        ]
+      },
+      "pairedChange": {
+        "firstScore": {
+          "mean": -0.032227,
+          "approx95": [
+            -0.063947,
+            -0.000506
+          ]
+        },
+        "firstVpMargin": {
+          "mean": -0.636719,
+          "approx95": [
+            -0.939567,
+            -0.33387
+          ]
+        },
+        "responseScore": {
+          "mean": -0.016602,
+          "approx95": [
+            -0.053401,
+            0.020198
+          ]
+        },
+        "passes": {
+          "mean": 0.171875,
+          "approx95": [
+            0.108085,
+            0.235665
+          ]
+        },
+        "secondDeploys": {
+          "mean": 0.363281,
+          "approx95": [
+            0.300164,
+            0.426398
+          ]
+        },
+        "secondD4": {
+          "mean": 0.009766,
+          "approx95": [
+            -0.003987,
+            0.023518
+          ]
+        }
+      },
+      "changedWinnerOrDraw": 75,
+      "changedSecondCard": 2
+    }
+  },
+  "mixed": {
+    "pairs": 1024,
+    "seeds": 128,
+    "baseline": {
+      "games": 1024,
+      "firstWDL": [
+        509,
+        42,
+        473
+      ],
+      "firstScore": 0.517578,
+      "firstVpMargin": 0.169922,
+      "responseScore": 0.603516,
+      "rounds": 6.728516,
+      "roundOne": {
+        "passes": 2.251953,
+        "passesWithPlay": 0.578125,
+        "secondDeploys": 1.490234,
+        "secondBank": 0.804688,
+        "firstCard": {
+          "R05": 82,
+          "S06": 12,
+          "S01": 26,
+          "R03": 92,
+          "S03": 116,
+          "R06": 74,
+          "S02": 188,
+          "R01": 48,
+          "S04": 152,
+          "R02": 198,
+          "S05": 18,
+          "R04": 18
+        },
+        "secondCard": {
+          "S06": 12,
+          "S01": 26,
+          "R05": 82,
+          "S03": 116,
+          "R03": 92,
+          "S02": 188,
+          "R06": 74,
+          "S04": 152,
+          "R01": 48,
+          "R02": 198,
+          "S05": 18,
+          "R04": 18
+        },
+        "secondColumn": {
+          "D": 1006,
+          "E": 14,
+          "G": 4
+        }
+      },
+      "roundTwoSecondScoresD4": 0.357422
+    },
+    "challenger": {
+      "games": 1024,
+      "firstWDL": [
+        449,
+        31,
+        544
+      ],
+      "firstScore": 0.453613,
+      "firstVpMargin": -0.614258,
+      "responseScore": 0.608887,
+      "rounds": 6.644531,
+      "roundOne": {
+        "passes": 2.417969,
+        "passesWithPlay": 0.585938,
+        "secondDeploys": 1.830078,
+        "secondBank": 0.671875,
+        "firstCard": {
+          "R05": 82,
+          "S06": 12,
+          "S01": 26,
+          "R03": 92,
+          "S03": 116,
+          "R06": 74,
+          "S02": 188,
+          "R01": 48,
+          "S04": 152,
+          "R02": 198,
+          "S05": 18,
+          "R04": 18
+        },
+        "secondCard": {
+          "S06": 12,
+          "S01": 24,
+          "R05": 82,
+          "S03": 118,
+          "R03": 92,
+          "S02": 188,
+          "R06": 74,
+          "S04": 152,
+          "R01": 48,
+          "R02": 198,
+          "S05": 18,
+          "R04": 18
+        },
+        "secondColumn": {
+          "D": 1006,
+          "E": 14,
+          "G": 4
+        }
+      },
+      "roundTwoSecondScoresD4": 0.369141
+    },
+    "baselineFirst": {
+      "mean": 0.517578,
+      "approx95": [
+        0.497154,
+        0.538002
+      ]
+    },
+    "challengerFirst": {
+      "mean": 0.453613,
+      "approx95": [
+        0.429603,
+        0.477623
+      ]
+    },
+    "pairedChange": {
+      "firstScore": {
+        "mean": -0.063965,
+        "approx95": [
+          -0.089619,
+          -0.038311
+        ]
+      },
+      "firstVpMargin": {
+        "mean": -0.78418,
+        "approx95": [
+          -1.027997,
+          -0.540362
+        ]
+      },
+      "responseScore": {
+        "mean": 0.005371,
+        "approx95": [
+          -0.021498,
+          0.03224
+        ]
+      },
+      "passes": {
+        "mean": 0.166016,
+        "approx95": [
+          0.103743,
+          0.228289
+        ]
+      },
+      "secondDeploys": {
+        "mean": 0.339844,
+        "approx95": [
+          0.279143,
+          0.400545
+        ]
+      },
+      "secondD4": {
+        "mean": 0.011719,
+        "approx95": [
+          -0.001437,
+          0.024875
+        ]
+      }
+    },
+    "changedWinnerOrDraw": 177,
+    "changedSecondCard": 2
+  }
+}
