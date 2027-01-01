@@ -61,7 +61,7 @@ function navigate(index:number){
   shift(list($('game'),'#orders button,#hand button,#ticker button'),step)
   return
  }
- const area=el?.closest('#hand,#orders,#ticker,#camera,#navbuttons')
+ const area=el?.closest('#hand,#orders,#ticker,#camera,#navbuttons,#tactics,#power')
  if(area){shift(list(area),step);return}
  board()
 }

@@ -1,4 +1,5 @@
 import type {Modes} from './autosave'
+import {opponentNames} from './opponents'
 import type {Match} from './replay'
 import { $, dialog, esc, icon } from './ui'
 
@@ -7,7 +8,7 @@ export function pairTrial(game:Match, modes:Modes, start:(next:Modes)=>void) {
   if(!game.result||!pack.rules.balance)return
   const {first,seats}=game.exportPrivate().setup
   const next={A:modes.B,B:modes.A}
-  const names={human:'Human',easy:'Cadet',standard:'Tactical'}
+  const names={human:'Human',...opponentNames}
   const question=(key:string,label:string)=>`<label>${label}<select name="${key}">
     <option value="">Skip</option><option value="yes">Yes</option><option value="sometimes">Sometimes</option><option value="no">No</option>
   </select></label>`

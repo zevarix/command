@@ -1,3 +1,5 @@
+import {layerFor, projectRail, tileRisk} from './intel-view'
+import {pack as displayed} from './presentation'
 import {compass} from './facing'
 import { Board } from './board'
 import { mapOrder } from './map-orders'
@@ -15,6 +17,7 @@ export function table(pick:(n:number)=>void,pack:Pack){
  const scene=pack.rules.elimination?{...pack,map:{...pack.map,tiles:pack.map.tiles.map(t=>inactive(t)?'floor' as const:t)}}:pack
  const controller=new AbortController()
  const host=$('stage'),projection=$('projection'),tableArea=$('table')
+ let layers: ReturnType<typeof layerFor>
  let points:Point[]=[],board:Board|undefined,hover:number|null=null,view:Observation,selected:number|null,targets:Action[]=[]
  const tiles=pack.map.tiles.map((terrain,n)=>{
   const b=document.createElement('button')
@@ -61,7 +64,7 @@ export function table(pick:(n:number)=>void,pack:Pack){
  function over(n:number|null){
   hover=n
   if(!view)return
-  board?.update(view,selected,targets,hover)
+  board?.update(view,selected,targets,hover,false,layers?.marks)
   const tip=$('tooltip')
   if(n===null||!points[n]){tip.hidden=true;return}
   const {x,y,size}=points[n]
@@ -104,6 +107,9 @@ export function table(pick:(n:number)=>void,pack:Pack){
   render(v:Observation,cell:number|null,actions:Action[],units:Action[],implicit:boolean){
    view=v;selected=cell;targets=[...units,...actions]
    hover=null;$('tooltip').hidden=true
+   // The renderer survives a rules-only rematch. Read the live rules each time.
+   layers=layerFor(displayed,v)
+   projectRail(displayed,v)
    tiles.forEach((b,n)=>{
     const p=v.pieces.find(p=>p.cell===n),at=actions.filter(a=>a.cell===n),terrain=pack.map.tiles[n]
     const labels=new Set(at.map(a=>mapOrder(a,v.pieces)))
@@ -113,6 +119,9 @@ export function table(pick:(n:number)=>void,pack:Pack){
     const symbols=new Set(at.map(a=>a.kind==='attack'?'◎':a.kind==='move'?'›':a.kind==='deploy'?(board?'':'+'):'★'))
     const badge=[...symbols].join('')
     const ready=units.some(u=>u.cell===n)
+    const threat=layers?.marks.get(n)
+    if(threat)b.dataset.threat=threat
+    else delete b.dataset.threat
     b.dataset.ready=String(ready)
     b.dataset.legal=at[0]?.kind??''
     b.dataset.owner=p?.owner??''
@@ -122,7 +131,7 @@ export function table(pick:(n:number)=>void,pack:Pack){
     const facing=p?.facing?`<span aria-hidden="true" class="bearing ${p.owner}">${icon('north')}</span>`:''
     b.dataset.facing=p?.facing??''
     const site=inactive(terrain)?'Inactive site':pack.rules.elimination&&terrain==='relay'?'Relay · +1 CP next round':terrain
-    const details=[pos(n),v.blocked.includes(n)?'Blocked':site,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),p?.guard&&'−1 next hit this round',braced&&'Braced +1 range',p?.facing&&'Facing '+compass[p.facing],ready&&(cell===n?'Ready selected':'Ready'),...labels,route].filter(Boolean)
+    const details=[pos(n),v.blocked.includes(n)?'Blocked':site,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),p?.guard&&'−1 next hit this round',braced&&'Braced +1 range',p?.facing&&'Facing '+compass[p.facing],ready&&(cell===n?'Ready selected':'Ready'),...labels,route,tileRisk(layers,n)].filter(Boolean)
     b.setAttribute('aria-label',details.join(' '))
     b.dataset.tip=details.join(' · ')
     b.innerHTML=(p?`<span class="hp ${p.owner} ${p.ready?'ready':''}">${ready?'<b>Ready</b>':p.ready?'<b class="diamond">◆</b>':''}${p.hp}${p.marked?'<span> ⊕</span>':''}${p.slowed||p.disrupted?'<span> !</span>':''}</span>`:'')+
@@ -130,7 +139,7 @@ export function table(pick:(n:number)=>void,pack:Pack){
      shield+facing+(badge?`<span aria-hidden="true" class="order-symbol">${badge}</span>`:'')
    })
    bearings()
-   board?.update(view,selected,targets,null,implicit)
+   board?.update(view,selected,targets,null,implicit,layers?.marks)
    const focused=tiles.findIndex(t=>t===document.activeElement)
    if(focused>=0)over(focused)
   }

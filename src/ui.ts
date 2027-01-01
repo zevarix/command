@@ -8,6 +8,9 @@ export const pad=(n:number)=>String(n).padStart(2,'0')
 export const pos=(n:number)=>String.fromCharCode(65+n%pack.map.width)+(Math.floor(n/pack.map.width)+1)
 export const esc=(v:unknown)=>String(v).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const paths:Record<string,string>={
+ lab:'M9 3h6M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8m-7 3h.1m4 1h.1',
+ plan:'M4 5h3v3H4zM10 6h11M4 11h3v3H4zM10 12h8M4 17h3v3H4zM10 18h6',
+ undo:'M9 4 3 10l6 6M3 10h11q7 0 7 8v2',
  move:'M4 6l6 6-6 6M12 6l6 6-6 6',finish:'M3 12h13M10 6l6 6-6 6M21 4v16',
  pass:'M5 5l9 7-9 7ZM19 5v14',decline:'M5 5l14 14M19 5 5 19',
  mark:'M12 2 22 12 12 22 2 12ZM12 8v8M8 12h8',repair:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
@@ -50,6 +53,11 @@ export function showManual(){
  <div class="lessons"><p><b>01 &nbsp; Deploy</b>Select a unit card and a glowing home tile. ${deployment} New pieces are ready next round.</p>
  <p><b>02 &nbsp; Maneuver</b>A ready unit is selected for you. Tap another or use Next unit to compare moves for free. Move to a › tile, attack an ◎ target, use a ★ ability or choose Guard. A target can show more than one symbol. Your first order commits the unit. Spend up to 2 action points (AP), moving and attacking at most once each. ${full?'Spend your last AP or choose Finish to continue with another unit.':'The opponent acts when you spend your last AP or choose Finish.'}</p>
  <p>${pack.rules.elimination?`<b>03 &nbsp; Elimination</b>${eliminationCopy(full)} ${eliminationLimit} ${relayRule}`:`<b>03 &nbsp; Hold the line</b>Keep a mobile unit on a gold site at round end for 1 victory point (VP). ${pack.map.tiles.includes('relay')?'The star also grants 1 extra CP next round. ':''}Reach ${pack.rules.goal} VP or lead after round ${pack.rules.rounds}. Ties draw.`}</p></div></details>
+ <details><summary>Advisor, Intel and order planning</summary>
+ <p>Open the advisor near your CP to see what you could still spend or defend. At round end, only ${pack.rules.bank} CP can carry over. Keep a little for reactions.</p>
+ <p>Threats marks enemy attack routes. Choose Intel for the timing and projected score, or select an attack target and open Forecast to compare damage and possible defenses.</p>
+ <p>In Full Command, choose Plan and use the board as usual. Shots assume no defense. Review the list, edit from any step or discard it. Commit pauses at a possible response and drops later orders. End turn is always a separate decision.</p>
+ <p>Undo or Ctrl/⌘ Z reverses your last safe order. Combat, a handoff, a new round or a reload locks earlier orders. Refresh discards any uncommitted plan.</p></details>
  <details><summary>Combat, terrain and timing</summary>
  ${pack.rules.balance?'<p><b>Balance trial</b> '+trialCopy(pack,!!pack.rules.elimination)+'</p>':''}
  <p>${timing} Units have their own AP and can act even at 0 CP. Bank up to 2 unused CP, gain 5 each round plus the relay bonus, then draw 2 up to 7 in hand. No reshuffle. Each side can field 6 pieces, including at most 2 live tokens. ${pack.rules.elimination?'Structures and tokens count toward your surviving force.':'Structures cannot score. Tokens can.'}</p>

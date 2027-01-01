@@ -1,0 +1,50 @@
+.intel-report{display:grid;gap:14px;overflow-wrap:anywhere}
+.intel-report section{border:1px solid #39576e;border-radius:8px;padding:16px;background:#081827}
+.intel-report small{display:block;color:var(--cyan);font-size:12px;line-height:1.4}
+.intel-report p{margin:9px 0 0}
+.intel-report p+small,.intel-report div+small{margin-top:16px}
+.intel-report .intel-shot{background:linear-gradient(120deg,#251b22,#121d2b 84%);border-color:#805250}
+.intel-shot small:first-child,.intel-readout b{color:#ffada1}
+.intel-shot h2{margin-top:6px;font-size:27px}
+.intel-readout,.intel-response,.intel-site,.intel-key{display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap;margin-top:8px}
+.intel-readout strong{font:600 25px var(--title)}
+.intel-meter{height:7px;margin:7px 0;border-radius:3px;background:linear-gradient(90deg,#73edcf var(--health),#f17d72 var(--health))}
+.intel-response,.intel-site{padding:8px 0 1px;border-top:1px solid var(--line)}
+.intel-response span,.intel-site span{color:#c3dbea}
+.intel-site b,.intel-sides>div,#right .intel-glance b{color:var(--tint)}
+.intel-site:not(.A,.B) b{color:var(--gold)}
+.intel-sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.intel-sides>div{border-left:3px solid var(--tint);padding:6px 0 6px 9px}
+.intel-sides strong{display:block;color:var(--ink);font:600 clamp(17px,3.8vw,22px) var(--title)}
+.intel-scan{margin:12px 0;padding:10px 12px;border-radius:6px;background:#102538}
+.intel-scan label{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.intel-scan select{min-height:40px;color:var(--ink);font-size:16px}
+#intel-routes b{display:block;margin-top:8px;color:#ffb4ab;font-size:14px}
+#intel-routes b+b,#intel-routes div+b{color:#dbc0ff}
+#intel-routes div{margin-top:3px;color:#c8dfef}
+.intel-report table{border-collapse:collapse;width:100%;margin-top:14px}
+.intel-report :is(th,td){padding:7px 5px;border-bottom:1px solid var(--line);text-align:right}
+.intel-report th:first-child{text-align:left}
+.intel-report th[scope=row]{font-weight:500}
+.intel-key span{display:flex;align-items:center;gap:7px;font-size:15px}
+.intel-key i{width:16px;height:16px;border-radius:3px;border:1px solid #ff948a;background:repeating-linear-gradient(-45deg,#ff7b70 0 2px,#571e24 2px 5px)}
+.intel-key span+span i{border-color:#d5b1ff;background:radial-gradient(#dbbaff 1.4px,#482e63 1.6px) 0 0/5px 5px}
+#intel-toggle{width:100%;min-height:44px;margin-top:14px;color:var(--cyan)}
+#intel-toggle[aria-pressed=true]{background:#4d2029;color:#ffc9be;border-color:#cc7268}
+#right .objective .intel-glance{display:block}
+#right .intel-glance small{font-size:10px}
+#right .intel-glance span{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font:600 clamp(15px,1.17vw,19px) var(--title)}
+@media(max-height:790px){#right .objective .intel-glance{display:none}}
+@media(max-width:420px){.intel-report section{padding:12px}.intel-report{font-size:14px}.intel-sides{gap:4px}.intel-sides>div{padding-left:6px}}
+/* Paint only the edges. Never intercept taps or cover health and order badges.
+   WebGL uses a floor decal with the same marks, projected in world space. */
+#stage.flat .tile[data-threat]::after{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:4px;
+ background:repeating-linear-gradient(-45deg,#ff8e84 0 2px,#6f2831 2px 5px);opacity:.95;
+ clip-path:polygon(0 0,100% 0,100% 100%,91% 100%,91% 9%,9% 9%,9% 100%,0 100%)
+}
+#stage.flat .tile[data-threat=next]::after{background:radial-gradient(#ddbaff 1.5px,#49266e 1.7px) 0 0/5px 5px}
+@media(forced-colors:active){
+ #stage .tile[data-threat=now]{border:3px double CanvasText}
+ #stage .tile[data-threat=next]{border:2px dotted CanvasText}
+}

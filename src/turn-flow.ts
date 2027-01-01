@@ -4,7 +4,7 @@ import type {Modes} from './autosave'
 import type {Match} from './replay'
 import './turn-flow.css'
 
-type Situation={turns?:'full'|'reinforce';elimination?:boolean;modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number;card?:boolean;deploy?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
+type Situation={planned?:number;turns?:'full'|'reinforce';elimination?:boolean;modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number;card?:boolean;deploy?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
 // Preserve the reason for the last handoff after a quick AI reply and on
 // reload. Use public frames only. A defender's reaction is part of the
 // attacker's turn, so follow the active seat rather than the decision seat.
@@ -87,6 +87,11 @@ export function turnFlow(v:Observation,s:Situation){
   else if(prior&&did){why=prior;next=did}
   else if(s.previewAP)next='1 unit · '+s.previewAP+' AP'
   else next='1 card or pass'
+ }
+ if(s.planned!==undefined){
+  phase='planning';symbol='plan';now='Planning'
+  why=s.planned?s.planned+' queued':'Choose orders'
+  next=unit?unit.ap+' AP · Preview':s.planned?'Review to commit':'Preview only'
  }
  bar.dataset.phase=phase
  bar.hidden=['replay','finished','practice','handoff'].includes(phase)

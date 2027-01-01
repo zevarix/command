@@ -4,7 +4,8 @@ import { hitPoints } from './rules/elimination'
 import { distance, objectives, paths, visible } from './geometry'
 import type { Action, Cell, Decision, Observation, Pack, Piece } from './types'
 
-export type Difficulty = 'standard' | 'easy'
+import { adaptiveStep, type Difficulty } from './opponents'
+export type { Difficulty } from './opponents'
 
 /** Choose from the deciding seat's observation. Studies can run the same
  * forecasting policy on both the original and playtest Full Command rules. */
@@ -17,7 +18,12 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
 
   const { map, cards, rules } = pack
   const { self, pieces, activation, pending, legal, blocked } = view
-  const standard = difficulty === 'standard'
+  const style = difficulty === 'adaptive' ? adaptiveStep(pack, view, self).level : difficulty
+  const standard = style !== 'easy'
+  const attack = style === 'aggressive'
+  const defend = style === 'defensive'
+  const secure = style === 'objective'
+  const exploit = style === 'opportunist'
   const me = view.players[self]
   const allies = pieces.filter(p => p.owner === self)
   const enemies = pieces.filter(p => p.owner !== self)
@@ -26,7 +32,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   const holds = (p: Piece) => goals.includes(p.cell) && cards[p.card].mov > 0
   const finalRound = view.round === rules.rounds
   const lastScore = finalRound && !rules.elimination
-  const plan = forecast && standard && rules.turns === 'full'
+  const plan = (forecast || attack || defend || secure || exploit) && standard && rules.turns === 'full'
   // When acting second, our next exposure is after the round boundary.
   // Guard, modules and Lockdown expire. Slowed and Disrupted persist.
   const lastSide = plan && view.passes > 0 && !pending
@@ -101,11 +107,11 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   function position(cell: Cell, mov: number, actor?: Piece) {
     if (rules.elimination) {
       const nearest = Math.min(map.width + map.height, ...lanes.map(l => l.steps(cell)))
-      const support = map.tiles[cell] === 'relay' && !finalRound && mov ? 5 : 0
-      const cover = map.tiles[cell] === 'cover' ? 3 : 0
-      return 32 - nearest * 4 + support + cover - danger(cell) * 2
+      const support = map.tiles[cell] === 'relay' && !finalRound && mov ? (secure ? 29 : 5) : 0
+      const cover = map.tiles[cell] === 'cover' ? (defend ? 15 : 3) : 0
+      return 32 - nearest * (attack ? 8 : 4) + support + cover - danger(cell) * (defend ? 4 : attack ? 0.5 : 2)
     }
-    if (goals.includes(cell) && mov) return 115 + (map.tiles[cell] === 'relay' && !finalRound ? 5 : 0)
+    if (goals.includes(cell) && mov) return (secure ? 176 : attack ? 82 : 115) + (map.tiles[cell] === 'relay' && !finalRound ? 5 : 0)
     let best = -map.tiles.length * 5
     for (const lane of lanes) {
       const n = lane.steps(cell)
@@ -115,12 +121,16 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
       const value = base + relay - 5 * n + (n <= mov ? 5 : 0)
       best = Math.max(best, value - (standard ? friends * 9 : 0))
     }
-    return best + (map.tiles[cell] === 'cover' ? 3 : 0) - danger(cell) * 1.6
+    return best + (map.tiles[cell] === 'cover' ? (defend ? 16 : 3) : 0)
+      - danger(cell) * (defend ? 4 : attack ? 0.25 : 1.6)
   }
 
   function hit(p: Piece, damage: number) {
     const kill = damage >= p.hp
-    return 10 + Math.min(p.hp, damage) * 9 + (kill ? 32 : 0)
+    const bonus = attack ? 17 + Math.min(p.hp,damage) * 6 :
+      exploit ? (kill ? 85 : 4 * (cards[p.card].hp - p.hp)) :
+      secure && holds(p) ? 48 : 0
+    return 10 + bonus + Math.min(p.hp, damage) * 9 + (kill ? 32 : 0)
       + (p.ready && standard ? 8 : 0) + (holds(p) ? (kill ? 50 : 13) : 0)
   }
 
@@ -195,13 +205,18 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     const placement = position(a.cell!, c.mov) * (c.mov ? 0.8 : -0.15)
     const value = 10 + placement + mobility + c.hp + 2 * c.arm - c.cost
       + (pair ? 10 : 0) - (crowded ? 22 : 0) - (reserve && !spare ? 26 : 0)
-    return rules.elimination && !allies.length ? Math.max(1,value) : value
+    const preference = attack ? 6 * c.atk + 2 * c.rng :
+      defend ? 4 * c.hp + 7 * c.arm + (c.effect === 'protect' || c.effect === 'repair' ? 8 : 0) :
+      secure ? 6 * c.mov + (pair ? 12 : 0) :
+      exploit ? 4 * c.rng + (pair ? 6 : 0) : 0
+    const result = value + preference
+    return rules.elimination && !allies.length ? Math.max(1,result) : result
   }
 
   function heal(target: Piece) {
     const hp = Math.min(2, cards[target.card].hp - target.hp)
     if (hp <= 0) return -1
-    return 12 * hp + (holds(target) ? 15 : 0) + (danger(target.cell) >= target.hp ? 40 : 0)
+    return (defend ? 25 : 12) * hp + (holds(target) ? 15 : 0) + (danger(target.cell) >= target.hp ? 40 : 0)
   }
 
   function tactic(a: Action) {
@@ -289,14 +304,15 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
         return hit(piece(a.target!), a.damage!) + secondary + (entry ? 75 : 0)
       }
       case 'move': return advance(actor!, a.cell!) + (follow ? shot(actor!, a.cell!) : 0)
-      case 'guard': return lastSide ? -1 : 1 + Math.min(6, danger(actor!.cell))
+      case 'guard': return lastSide ? -1 :
+        1 + Math.min(6, danger(actor!.cell)) * (defend ? 5 : 1)
       case 'ability': {
         const p = actor!
         const c = cards[p.card]
         switch (c.effect) {
           case 'repair': return heal(piece(a.target!))
           case 'generate': return lastScore && !goals.includes(a.cell!) ? -1 : 24 + position(a.cell!, cards[c.creates!].mov)
-          case 'protect': return lastSide ? -1 : 2 + 5 * danger(piece(a.target!).cell)
+          case 'protect': return lastSide ? -1 : 2 + (defend ? 12 : 5) * danger(piece(a.target!).cell)
           case 'mark': return follow ? shot(p, p.cell, false, a.target) + 1 : 3
           case 'brace': {
             const braced = follow ? shot(p, p.cell, true) : 0

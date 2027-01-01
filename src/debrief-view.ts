@@ -1,4 +1,5 @@
 import { debrief, coordinate, type DebriefRound } from './debrief'
+import { afterAction, type AfterAction } from './after-action'
 import { moments } from './moments'
 import { turnNames } from './victory'
 import { foundations } from './pack'
@@ -46,6 +47,39 @@ function snapshot(game: Match, r: DebriefRound, vp: boolean) {
     <div class="db-actions"><button data-watch="${r.start}">${icon('play')} Watch round ${r.round}</button><button data-watch="${r.end-1}">${icon('eye')} View round end</button></div>`
 }
 
+function reportMarkup(summary:AfterAction,side:Side) {
+  const {alternatives,spending}=summary
+  const over=spending.filter(row=>!row.final&&row.excess)
+  const peak=[...over].sort((a,b)=>b.excess-a.excess)[0]
+  const total=over.reduce((sum,row)=>sum+row.excess,0)
+  const final=spending.find(r=>r.final)
+  const controls=(at:number)=>`<div class="aar-actions">
+    <button data-aar-watch="${at}" aria-label="Watch original at decision ${at}">${icon('play')} Watch</button>
+    <button data-aar-try="${at}" aria-label="Try an alternative at decision ${at}">Try again ${icon('right')}</button>
+  </div>`
+  const examples=alternatives.map(row=>`<article data-aar="${row.kind}">
+    <small>${icon(row.kind==='attack'?'aim':row.kind==='support'?'deploy':'flag')} R${pad(row.round)} · Decision ${row.revision}</small>
+    <h3>${row.kind==='attack'?'Another shot':row.kind==='support'?'Reinforce':'Take a site'}</h3>
+    <p>${esc(row.recorded)}</p>
+    <p><b>${esc(row.proposed)}</b></p>
+    <p>${esc(row.effect)}</p>
+    ${controls(row.revision)}</article>`).join('')
+  const spendingReview=peak??final
+  return `<div class="aar-header"><h2>After Action Report</h2><small>Seat ${side} · Public board</small></div>
+    <p>Review choices from this seat’s perspective. Try a legal line on a branch to see how the response changes.</p>
+    <div class="aar-grid ${side}">
+      ${spendingReview?`<article data-aar="budget">
+        <small>${icon('bolt')} R${pad(spendingReview.round)} · Decision ${spendingReview.revision}</small>
+        <h3>${peak?total+' CP above bank limits':'Final budget'}</h3>
+        ${peak?`<p>At the end of round ${peak.round}, ${peak.cp} CP remained. ${peak.kept} carried over and ${peak.excess} expired.</p>
+          <div class="aar-gauge" aria-hidden="true">${Array.from({length:peak.cp},(_,i)=>i<peak.kept?'<i></i>':'<i class="expired"></i>').join('')}</div>`:''}
+        ${final?`<p>${final.cp} CP remained when the match ended.</p>`:''}
+        <p>Check for a playable card before passing. Only your private hand can show what you could afford.</p>
+        ${controls(spendingReview.revision)}</article>`:''}
+      ${examples}
+    </div>${examples||spendingReview?'':'<p>No alternate lines found for this seat. Revisit a round to explore your own.</p>'}`
+}
+
 export function showDebrief(game: Match, options: Review) {
   const report=debrief(game)
   const last=report.rounds.at(-1)
@@ -61,6 +95,7 @@ export function showDebrief(game: Match, options: Review) {
   let side=options.seat
   let selected=report.rounds.find(r=>options.cursor!==null&&r.start<=options.cursor&&options.cursor<r.end)??last
   const cache=new Map<Side,ReturnType<typeof moments>>()
+  const notes=new Map<Side,AfterAction>()
   dialog('Match debrief',`<section id="debrief" class="debrief">
     <div class="db-summary ${tone(winner)}">
       <div><small>${esc(location)} · ${esc(turnNames[pack.rules.turns??'classic'])}${pack.rules.balance?' · Balance trial':''} · ${rules} · ${report.cap} ${report.cap===1?'round':'rounds'}${report.branch!==undefined?' · Branch at '+report.branch:''}${report.modified?' · Custom rules':''}</small>
@@ -79,6 +114,7 @@ export function showDebrief(game: Match, options: Review) {
         <div id="db-choices" aria-live="polite"></div>
       </section>
     </div>
+    <section id="after-action" aria-label="After Action Report"></section>
     <footer>${options.back?'<button data-review="back">'+icon('left')+' Back to report</button>':''}
     ${options.compare?'<button data-review="compare">'+icon('history')+' Compare with original</button>':''}
     ${options.customize?'<button data-review="customize">'+icon('reset')+' Customize rematch</button>':''}</footer>
@@ -94,6 +130,8 @@ export function showDebrief(game: Match, options: Review) {
     for(const b of root.querySelectorAll<HTMLButtonElement>('[data-side]'))
       b.setAttribute('aria-pressed',String(b.dataset.side===side))
     if(!cache.has(side))cache.set(side,moments(game,side,report))
+    if(!notes.has(side))notes.set(side,afterAction(game,side))
+    $('after-action').innerHTML=reportMarkup(notes.get(side)!,side)
     $('db-choices').innerHTML=cache.get(side)!.map(m=>`
       <article class="${side}"><div><small>R${pad(m.round)} · Decision ${m.revision}</small>
       <h3>${esc(m.title)}</h3><p>${esc(m.detail)}</p></div>
@@ -111,7 +149,11 @@ export function showDebrief(game: Match, options: Review) {
     try{
       if(d.roundSelect){selected=report.rounds.find(r=>r.round===Number(d.roundSelect))!;updateRound()}
       if(d.side){side=d.side as Side;choices()}
+      const reviewAt=d.aarWatch??d.aarTry
+      if(reviewAt!==undefined)selected=report.rounds.find(r=>r.start<=Number(reviewAt)&&Number(reviewAt)<r.end)??selected
       options.select(side,selected.start)
+      if(d.aarWatch!==undefined)options.watch(Number(d.aarWatch))
+      if(d.aarTry!==undefined)options.fork(Number(d.aarTry))
       if(d.watch)options.watch(Number(d.watch))
       if(d.try)options.fork(Number(d.try))
       if(d.review==='back')options.back?.()

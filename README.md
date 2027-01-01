@@ -4,9 +4,11 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.9/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.10/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
+
+**[The Art of Command](docs/art-of-command.md)** adds an optional tactical advisor, threat maps, damage and score forecasts, Full Command planning, local Undo, and replay alternatives. Try four new opponents or Adaptive in the game menu, or compare their play in the offline Balance Laboratory.
 
 **Try Full Command** in **Game menu → Turn order**. Play affordable cards and command your ready units in any order, then choose **End turn**. Each piece can act once per round. Newly deployed pieces wait until next round. **Reinforce & Order** lets you deploy and then order one ready unit. **Alternating** keeps the original card-or-unit turns. Both new modes are local skirmish experiments. On Windward Span, Full Command can strongly favor the first player.
 
@@ -34,7 +36,7 @@ On a finished duel, choose **Customize rematch** to try new rules with the same 
 
 ## Connected Command
 
-**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.9/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
+**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.10/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
 
 Both players get a 3D view facing their own side, with an overhead grid available at any time. Restart the local host in the same operating system account to recover a room. Five-minute deadlines keep running. [Local recovery](docs/recovery.md)
 

@@ -3,9 +3,9 @@ import type { Action, BoardMap, Observation } from '../types'
 import { decal, texture, turn } from './metal'
 import { center, cyan, ember } from './terrain'
 
-type Mark = 'deploy' | 'enemyDeploy' | 'move' | 'attack' | 'assist' | 'ready' | 'chosen' | 'hover' | 'blocked'
+type Mark = 'now' | 'next' | 'deploy' | 'enemyDeploy' | 'move' | 'attack' | 'assist' | 'ready' | 'chosen' | 'hover' | 'blocked'
 const colors: Record<Mark, string> = {
-  move: '#52eafa', deploy: cyan, enemyDeploy: ember, attack: '#ff604c', assist: '#75f1ac',
+  now: '#ff8e84', next: '#ddbaff', move: '#52eafa', deploy: cyan, enemyDeploy: ember, attack: '#ff604c', assist: '#75f1ac',
   ready: '#a5fdf9', chosen: '#ffdb77', hover: '#f1fbff', blocked: '#ff7064',
 }
 
@@ -17,6 +17,34 @@ function stencil(type: Mark) {
     c.strokeStyle = c.shadowColor = color
     c.fillStyle = color
     const path = new Path2D('M 25 9 H 231 L 247 25 V 231 L 231 247 H 25 L 9 231 V 25 Z')
+    if (type === 'now' || type === 'next') {
+      // Threat bands are inset from the order stencil. The tell remains
+      // readable through camera rotation and alongside a legal move.
+      c.globalAlpha = type === 'now' ? .14 : .09
+      c.fill(path)
+      c.globalAlpha = .96
+      c.shadowBlur = 5
+      for (let edge = 0; edge < 4; edge++) {
+        if (type === 'now') {
+          c.lineWidth = 7
+          for (let x = 34; x < 220; x += 21) {
+            c.beginPath()
+            c.moveTo(x, 40)
+            c.lineTo(x + 11, 20)
+            c.stroke()
+          }
+        } else {
+          for (let x = 35; x < 227; x += 24) {
+            c.beginPath()
+            c.arc(x, 29, 6, 0, turn)
+            c.fill()
+          }
+        }
+        c.translate(256, 0)
+        c.rotate(turn / 4)
+      }
+      return
+    }
     c.globalAlpha = focused ? .09 : type === 'ready' ? .05 : .19
     c.fill(path)
     c.globalAlpha = type === 'ready' ? .36 : .88
@@ -50,7 +78,7 @@ function stencil(type: Mark) {
     }
   })
   const mesh = decal(map, .955)
-  mesh.renderOrder = type === 'hover' ? 4 : 3
+  mesh.renderOrder = type === 'hover' ? 4 : type === 'now' || type === 'next' ? 2 : 3
   return mesh
 }
 
@@ -104,8 +132,9 @@ export class Signals {
     }
   }
 
-  draw(view: Observation, selected: number | null, targets: Action[], hover: number | null) {
+  draw(view: Observation, selected: number | null, targets: Action[], hover: number | null, threats?: ReadonlyMap<number,'now'|'next'>) {
     this.group.clear()
+    if (threats) for (const [cell,type] of threats) this.put(cell,type)
     const byId = (id?: string) => view.pieces.find(p => p.id === id)?.cell
     const cells = new Map<number, Mark>()
     for (const target of targets) {

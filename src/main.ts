@@ -5,7 +5,14 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import './duel.css'
-import {orderButton,hitAngle} from './order-buttons'
+import {OrderPlan,undoTarget,undoOrder} from './planning'
+import {planTools,reviewPlan} from './planning-view'
+import {mountAdvisor} from './advisor-view'
+import {playerOptions, aiLabel, bindOpponents} from './opponents-view'
+import {openLab} from './lab-view'
+import {intelLabel,showIntel,forecastPrompt,threatsOn,toggleThreats,resetThreats} from './intel-view'
+import './tactics.css'
+import {orderButton} from './order-buttons'
 import {turnFlow} from './turn-flow'
 import {directionalPack} from './facing'
 import {defenseButton,orderTips} from './defense'
@@ -48,6 +55,8 @@ function shuffleSeed(previous?:number){
 const requestedSeed=new URLSearchParams(location.search).get('seed')
 const openingSeed=requestedSeed&&/^\d{1,10}$/.test(requestedSeed)&&Number(requestedSeed)<=0xffffffff?Number(requestedSeed):shuffleSeed()
 let game=new Match(pack,setup(openingSeed,undefined,'A')), modes:Modes={A:'human',B:'standard'}
+let plan:OrderPlan|undefined
+let undoFloor=0
 let perspective='A', hidden=false, cardIndex:number|null=0, tile:number|null=null
 let selected:number|null=null
 let replay:number|null=null, running=false, speed=1, original:Match|undefined
@@ -154,6 +163,7 @@ function checkTab(){
 window.addEventListener('storage',e=>{if(!e.key||e.key===saveKey)checkTab()})
 // Back/forward navigation can restore a whole page without running resume().
 function shieldHand(){
+ if(hotseat()){plan=undefined;undoFloor=game.length}
  if(!hotseat()||!live()||hidden)return
  hidden=true
  close()
@@ -192,9 +202,67 @@ function nextView(){
  if(hotseat()&&!game.result&&game.decision!==perspective)hidden=true
  if(canPlay())perspective=game.decision
 }
+function resetSelection(){
+ tile=null;selected=null;cardIndex=null
+}
+function restoreBoard(){
+ resetSelection()
+ close()
+ draw()
+}
+function undoLast(){
+ if(!canPlay())return
+ if(plan){
+  if(!plan.size){notify('Add an order before using Undo');return}
+  plan.trim(plan.size-1)
+  restoreBoard()
+  return
+ }
+ try{
+  const restored=undoOrder(pack,game,perspective,undoFloor)
+  saveReplacement(restored)
+  restoreBoard()
+  notify('Last order undone')
+ }catch(error){notify((error as Error).message)}
+}
+// Publish an edited prefix only when storage still holds our source game.
+// With storage disabled, ordinary in-memory local play remains available.
+function saveReplacement(next:Match){
+ if(autosave.problem!=='unavailable'){
+  if(!autosave.check()||autosave.problem&&autosave.problem!=='write')throw Error(saveWarning())
+  autosave.write({game:next,modes,original})
+  if(autosave.problem)throw Error(saveWarning())
+ }
+ game=next
+}
+function commitPlan(){
+ if(!plan||!canPlay())return
+ try{
+  const {next,count,remaining}=plan.commit(game)
+  const events=next.events(next.length,game.length)
+  saveReplacement(next)
+  plan=undefined
+  mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
+  nextView()
+  restoreBoard()
+  if(!hidden)notify(remaining?'Stopped at shot · Later orders discarded':count+' order'+(count===1?'':'s')+' committed')
+ }catch(error){
+  const alert=panel.querySelector('[role=alert]')
+  if(alert)alert.textContent=(error as Error).message
+ }
+}
 function play(a:Action){
  if(!live())return
  const implicit=!!(start&&preview?.legal.includes(a))
+ if(plan){
+  if(a.kind==='pass'){reviewPlan(plan);return}
+  try{
+   plan.queue(a,implicit?start:undefined)
+   resetSelection()
+   draw(implicit)
+  }catch(error){notify((error as Error).message)}
+  return
+ }
  const events=implicit?game.playUnit(start!,a).flatMap(step=>step.events):
   game.play({seat:game.decision,revision:game.length,action:a.id}).events
  mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
@@ -258,13 +326,14 @@ function targetChoices(actions:Action[]){
  dialog('Choose a target',`<section class="choices">${actions.map(a=>a.secondary?targetOrder(a):actionBtn(a,a.label+' '+pos(a.cell!))).join('')}</section>`)
 }
 function seatHUD(id:string){
- const p=v.players[id],idx=practice?(id==='A'?'You':'Drill'):modes[id]==='human'?(hotseat()?'Player '+id:'You'):modes[id]==='easy'?'AI · Cadet':'AI · Tactical'
+ const p=v.players[id],idx=practice?(id==='A'?'You':'Drill'):modes[id]==='human'?(hotseat()?'Player '+id:'You'):aiLabel(modes[id],pack,v,id)
  return `<div class="commander ${id} ${v.decision===id?'turn':''}">
   <div class="crest">${mark(p.deck)}</div>
   <div class="identityLine"><b>${title(id)}</b><small>${idx} · ${p.cp} CP · ${p.handCount} cards</small></div>
   <div class="score">${!practice&&pack.rules.elimination?forces(v,id).count+'<small> in play</small>':p.vp+'<small> VP</small>'}</div></div>`
 }
 function beginPractice(p:Practice){
+ plan=undefined
  practice=p;review=null;running=false
  mixer.stopEffects();close();draw()
 }
@@ -293,15 +362,18 @@ function drillView(p:Practice){
 }
 function draw(implicit=false){
  const shown=practice?standardPack:pack
+ if(hidden||practice||game.result||replay!==null)resetThreats()
+ $('tactics').replaceChildren()
  useBoard(shown)
  hideOrderTip()
  if(practice)drillView(practice)
  else{
   delete $('game').dataset.lesson
-  v=game.at(replay??game.length,hidden||game.result?'spectator':perspective)
+  v=plan?.view()??game.at(replay??game.length,hidden||game.result?'spectator':perspective)
  }
  const viewing=replay!==null
- $('game').dataset.revision=String(v.revision)
+ $('game').dataset.planning=String(!!plan)
+ $('game').dataset.revision=String(plan?game.length:v.revision)
  $('game').dataset.round=String(v.round)
  $('game').dataset.balance=String(!!shown.rules.balance)
  const badge=!shown.rules.balance?'Round':!shown.rules.elimination?'Trial':(v.autoGuardUsed?'Spent ':'Guard ')+secondSeat(v.first)
@@ -323,7 +395,7 @@ function draw(implicit=false){
  if(ready.length&&!ready.some(a=>a.cell===tile))tile=ready[0].cell!
  const chosen=cardIndex!==null&&!legal.some(a=>a.kind==='face')?pack.cards[v.hand[cardIndex]]:undefined
  start=chosen?undefined:ready.find(a=>a.cell===tile)
- preview=start?game.previewUnit(start):undefined
+ preview=start?(plan?plan.preview(start):game.previewUnit(start)):undefined
  const actor=piece(v.pending?.target??v.activation?.piece)??piece(start?.piece)
  if(legal.some(a=>a.kind==='face')){selected=null;cardIndex=null}
  const other=here(selected)
@@ -331,12 +403,12 @@ function draw(implicit=false){
  const card=subject?pack.cards[subject.card]:chosen
  const full=pack.rules.turns==='full'
  const passLabel=full?'End turn':v.followUp?'Skip order':v.passes?'End round':'Pass'
- const pass=legal.find(a=>a.kind==='pass')
+ const pass=plan?undefined:legal.find(a=>a.kind==='pass')
  const playable=new Set(legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
  const unit=preview?.activation??v.activation
  turnFlow(v,{modes,hidden,turns:pack.rules.turns,practice:false,replay:viewing,previewAP:preview?.activation?.ap,
   elimination:pack.rules.elimination,facing:facingUnit,card:!!chosen,deploy:!!chosen&&chosen.type!=='tactic',playable:!!chosen&&playable.has(chosen.id),
-  last:v.revision?game.events(v.revision,v.revision-1):[],game})
+  last:!plan&&v.revision?game.events(v.revision,v.revision-1):[],game,planned:plan?.size})
  const orders=preview?.legal??legal
  const allTargets=orders.filter(a=>a.cell!==undefined&&(
    chosen&&(a.kind==='deploy'||a.kind==='tactic')&&a.card===chosen.id||
@@ -361,8 +433,10 @@ function draw(implicit=false){
  $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>${pack.rules.elimination?'Elimination':'First to '+pack.rules.goal+' VP'}</h2>
   <div class="sites">${pack.map.tiles.map((t,n)=>(t==='relay'||t==='objective'&&!pack.rules.elimination)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
   <p>${pack.rules.elimination?'Relay grants +1 CP. At round '+pack.rules.rounds+', most pieces wins, then most HP.':'Each held site scores 1 VP at round end.'}</p></div>
-  <div class="recent"><button data-do="log">${icon('log')} Battle log</button>
-  ${log.length?log.slice(-3).map(e=>`<p>${esc(e.text)}</p>`).join(''):'<p>Simulation ready.</p><p>Seat '+v.first+' has initiative.</p>'}</div>`
+  ${plan?`<div class="recent draft-list"><button data-do="plan">${icon('plan')} Order plan · ${plan.size}</button>
+  ${plan.size?plan.lines.slice(-3).map(l=>`<p>${esc(l.text)}</p>`).join(''):'<p>Use your cards and units on the board. Review to commit.</p>'}</div>`:
+  `<div class="recent"><button data-do="log">${icon('log')} Battle log</button>
+  ${log.length?log.slice(-3).map(e=>`<p>${esc(e.text)}</p>`).join(''):'<p>Simulation ready.</p><p>Seat '+v.first+' has initiative.</p>'}</div>`}`
  $('power').innerHTML=`<small>${icon('bolt')} ${viewing?'Seat '+v.decision+' · CP':'Command points'}</small><div><strong>${my.cp}</strong><div class="battery">${Array.from({length:8},(_,i)=>`<i class="${i<my.cp?'lit':''}"></i>`).join('')}</div></div>
  <small>${icon('deck')} ${my.pileCount} in deck &nbsp; · &nbsp; ${my.discard.length} spent</small>`
  const hand=$('hand'),scroll=hand.scrollLeft
@@ -394,9 +468,7 @@ function draw(implicit=false){
     if(splash.length)buttons+=(splash.length===1?targetOrder(splash[0]):actionBtn(splash[0],'Choose splash','primary','splash'))
     prompt=chosen?'Play '+chosen.name+' · '+chosen.cost+' CP':'From '+pos(actor!.cell)+' · '+unit!.ap+' AP left'
     const attack=aimed.find(a=>a.kind==='attack')
-    const angle=attack&&hitAngle(attack,v.pieces)
-    if(angle)prompt=angle+' · '+attack!.damage+' damage before defense'
-    if(attack?.autoGuard)prompt='Auto Guard −1 · '+attack.damage+' damage before defense'
+    if(attack)prompt=forecastPrompt(pack,v,attack)
     heading=attack?'Before reactions':'Target orders'
     caption=enemy?'Enemy':'Ally'
    }else{
@@ -449,7 +521,7 @@ function draw(implicit=false){
    if(aid)buttons=support.length===1?actionBtn(support[0],aid):actionBtn(support[0],aid+'…','','support')
    if(!targets.length){
     prompt=actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?(actions.length>1?'finish early':'Finish this unit’s turn'):a.label).join(' or ')
-    if(!prompt)prompt='No orders here · Switch units or '+passLabel.toLowerCase()
+    if(!prompt)prompt='No orders here · Switch units or '+(plan?'review plan':passLabel.toLowerCase())
    }
    const brace=canBrace&&actions.some(a=>a.kind==='ability')
    if(brace)prompt=actor!.guard?'Guard active · Brace adds +1 range':'1 AP each · Brace adds +1 range to Guard'
@@ -461,11 +533,10 @@ function draw(implicit=false){
     return actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')
    }).join('')
   }else{
-   const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':full?'end your turn':'pass to continue'
+   const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':plan?'review your plan':full?'end your turn':'pass to continue'
    prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a ★ target':(pack.rules.balance&&!pack.rules.elimination&&pack.id===cloudbreak.id?'Deploy B C E F':'Deploy on +')+' · Ready next round'):
     chosen.cost>my.cp?'Need '+(chosen.cost-my.cp)+' more CP · '+nextCard:chosen.effect==='cover'?'Reaction only · '+nextCard:'No target · '+nextCard:
-    'Choose a card to play'
-
+    ready.length?(playable.size?'Choose a unit or a card':'Choose a ready unit'):playable.size?'Choose a card to play':plan?'No orders left · Review your plan':'No playable cards'
   }
   if(pass){
    const only=legal.length===1
@@ -482,6 +553,13 @@ function draw(implicit=false){
    buttons+=actionBtn(pass,passLabel,only?'primary':'')
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
+ if(plan){
+  caption='Preview'
+  if(!buttons){
+   heading=plan.size+' queued'
+   buttons=plan.size?button('plan-review','Review plan','primary'):button('discard-plan','Exit plan')
+  }
+ }
  const faces=legal.filter(a=>a.kind==='face')
  if(faces.length){
   heading='Face · Free'
@@ -504,6 +582,14 @@ function draw(implicit=false){
  const orderMarkup=`<small>${heading}</small><div>${buttons}</div>`
  if(!viewing||$('orders').dataset.markup!==orderMarkup)$('orders').innerHTML=orderMarkup
  $('orders').dataset.markup=orderMarkup
+ if(active&&!plan)mountAdvisor(pack,v)
+ if(active){
+  const label=intelLabel(v,aimed)
+  const tip='Red stripes this round, violet dots after refresh. Open Intel for details.'
+  $('tactics').innerHTML=`<button data-do="threats" aria-label="Threats" aria-pressed="${threatsOn()}" title="Threats · ${tip}" data-tip-name="Enemy threats" data-tip="${tip}">${icon('eye')}<span>Threats</span>${threatsOn()?'<em><i>Now</i> · Next</em>':''}</button>
+   <button data-do="intel" aria-label="${label}" title="${label}" data-tip-name="${label}" data-tip="Inspect damage, scoring and enemy attack routes.">${icon('aim')}<span>${label}</span></button>
+   ${!v.pending?planTools(full,plan,plan?undefined:undoTarget(game,perspective,undoFloor)?.text):''}`
+ }
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
  game.result&&!viewing?`<div class="finish"><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
   `<p class="result-forces">Elimination · ${['A','B'].map(id=>{const army=forces(v,id);return id+' · '+army.count+' in play · '+army.hp+' HP'}).join(' / ')}</p>`:
@@ -514,7 +600,7 @@ function draw(implicit=false){
  ${missionName(pack)?button('campaign','Mission report'):''}${!pack.id.startsWith('custom.')?button('customize','Customize rematch'):''}${button('replay','Watch replay')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
  for(const id of ['table','console','navbuttons','hud'])$(id).inert=hidden||!!game.result&&!viewing
- if(!hidden)autosave.remember({tile,selected,cardIndex,replay})
+ if(!hidden&&!plan)autosave.remember({tile,selected,cardIndex,replay})
  map.render(v,focus,targets,ready,implicit);schedule()
 }
 function seek(n:number){
@@ -523,6 +609,8 @@ function seek(n:number){
 }
 function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=false){
  mixer.stopEffects()
+ resetThreats()
+ plan=undefined;undoFloor=m.length
  original=parent
  pack=m.contentPack()
  game=m;modes=controllers;hidden=shield&&hotseat()&&!game.result;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
@@ -536,6 +624,7 @@ function resume(){
  if(saved){
   pack=saved.game.contentPack()
   game=saved.game;modes=saved.modes;original=saved.original
+  undoFloor=game.length
   hidden=hotseat()&&!game.result
   nextView()
   cardIndex=!game.length&&modes[game.decision]==='human'?0:null
@@ -703,9 +792,10 @@ function menu(){
  const initial=custom?'current':packs.has(pack.id)?pack.id:standardPack.id
  const labels=Object.fromEntries(Array.from(packs,([k,p])=>[k,(p.presentation??foundations).title+(k==='current'?' · Playing':k==='draft'?' · Draft':'')]))
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`
- const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
+ const players=playerOptions
  dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${esc(info)}</p>${requirements?'<p>Saved with '+esc(requirements)+'</p>':''}</section>
  <button id="trial-shortcut">${icon('shield')}<span>Balance trial<small>Full Command · Standard armor</small></span>${icon('right')}</button>
+ <button id="launch-lab" type="button">${icon('lab')} Balance Laboratory ${icon('right')}</button>
  ${mixerPanel()}
  <div class="expeditions">
   <button data-do="campaign">${icon('flag')}<b>Broken Orbit</b><small>Squad campaign</small></button>
@@ -736,6 +826,7 @@ function menu(){
   control.oninput=()=>mixer.volume(channel,control.valueAsNumber)
   control.onchange=()=>{if(channel==='effects')mixer.cue(['select'])}
  }
+ $('launch-lab').onclick=()=>openLab(menu,packs,initial)
  const f=$('setup') as HTMLFormElement
  const picker=f.querySelector<HTMLSelectElement>('[name=pack]')!
  const pickPack=()=>{
@@ -775,6 +866,14 @@ function menu(){
   }
  }
  pickPack()
+ bindOpponents(f,pack,game.view('spectator'),modes,!live()||game.branch||!canPlay()?undefined:(seat,mode)=>{
+  if(modes[seat]==='human'||!autosave.check()||autosave.problem)throw Error(saveWarning()||'Only computer seats can switch opponents.')
+  const updated={...modes,[seat]:mode}
+  autosave.write({game,modes:updated,original})
+  if(autosave.problem)throw Error(saveWarning())
+  modes=updated
+  draw()
+ })
  const settingsFor=(data:FormData)=>({A:data.get('seatA') as Mode,B:data.get('seatB') as Mode})
  f.querySelectorAll('button[data-do]').forEach(b=>b.setAttribute('type','button'))
  f.onsubmit=e=>{
@@ -807,6 +906,10 @@ document.addEventListener('click',e=>{
  if(!el)return
  const {do:key,hand,card,piece:id,action}=el.dataset
  if(hidden&&key!=='reveal'&&key!=='close')return
+ if(plan&&el.dataset.trim!==undefined){
+  plan.trim(Number(el.dataset.trim));restoreBoard();return
+ }
+ if(plan&&['menu','lessons','shelf','log','manual'].includes(key??'')){reviewPlan(plan);return}
  if(el.dataset.lessonId){beginPractice(new Practice(el.dataset.lessonId));return}
  if(el.dataset.drillAction){practiceOrder(el.dataset.drillAction);return}
  if(key==='example'){
@@ -840,6 +943,18 @@ document.addEventListener('click',e=>{
  if(!key)return
  if(key.startsWith('cam-')){map.camera(key.slice(4) as keyof typeof bindings);return}
  switch(key){
+  case 'plan':
+   if(canPlay()&&!v.pending&&pack.rules.turns==='full'){
+    if(plan)reviewPlan(plan)
+    else {plan=new OrderPlan(pack,game.view(perspective));draw();notify('Planning · Orders stay here until you commit')}
+   }
+   break
+  case 'plan-review':if(plan)reviewPlan(plan);break
+  case 'discard-plan':plan=undefined;restoreBoard();break
+  case 'commit-plan':commitPlan();break
+  case 'undo':undoLast();break
+  case 'intel':if(canPlay())showIntel(pack,v,options.filter(a=>a.cell===selected),draw);break
+  case 'threats':if(canPlay()){toggleThreats();draw()}break
   case 'reveal':perspective=game.decision;hidden=false;draw();break
   case 'manual':showManual()
    panel.querySelector('.learn')!.insertAdjacentHTML('afterbegin',`<button class="practice-link" data-do="lessons">${icon('flag')} Practice · Four short exercises</button>`)
@@ -856,7 +971,7 @@ document.addEventListener('click',e=>{
   case 'rooms':{
    const local=document.querySelector('meta[name="command-host"][content="local"]')
    const launch=local?'<a href="/room/start" target="_blank" rel="noopener">Open room lobby ↗</a>':
-    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.9/Command-Rooms.zip" download target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
+    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.10/Command-Rooms.zip" download target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
    dialog('Duel rooms',`<section class="room-guide"><small>1v1 · Local host · Unranked</small>
     <h3>Two players, two private hands</h3>
     <p>Play on one computer using two browser profiles. Each profile sees its own cards. Public internet matchmaking is still closed.</p>
@@ -934,6 +1049,10 @@ document.addEventListener('keydown',e=>{
  if(practice||hidden||panel.open||game.result&&replay===null)return
  if(replay!==null){
   if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();running=!running;draw()}
+  return
+ }
+ if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&canPlay()){
+  e.preventDefault();if(!e.repeat)undoLast()
   return
  }
  if(e.key==='Escape')returnToUnit()

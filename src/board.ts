@@ -87,14 +87,14 @@ export class Board {
     this.rig.control(action)
   }
 
-  update(view: Observation, selected: number | null, targets: Action[], hover: number | null, implicit = false) {
+  update(view: Observation, selected: number | null, targets: Action[], hover: number | null, implicit = false, threats?: ReadonlyMap<number,'now'|'next'>) {
     if (view !== this.view) {
       if (!this.view || view.revision !== this.view.revision || this.changedPieces(view)) {
         this.synchronize(view, implicit)
       }
       this.view = view
     }
-    this.indicators.draw(view, selected, targets, hover)
+    this.indicators.draw(view, selected, targets, hover, threats)
     this.invalidate()
   }
 

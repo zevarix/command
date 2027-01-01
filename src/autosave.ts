@@ -8,7 +8,9 @@ import { directionalPack } from './facing'
 import {maxRulesKeyLength,restoreSkirmish} from './victory'
 import type { Pack } from './types'
 
-export type Mode='human'|'easy'|'standard'
+import {isOpponent,type Difficulty} from './opponents'
+
+export type Mode='human'|Difficulty
 export type Modes=Record<string,Mode>
 export type Session={game:Match;modes:Modes;original?:Match}
 export type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot;custom?:Manifest}
@@ -18,7 +20,7 @@ type Slot=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 export const saveKey='command.stargazer.autosave'
 const focusKey=saveKey+'.focus'
 export const maxSize=4_100_000
-const validMode=(m:unknown)=>m==='human'||m==='easy'||m==='standard'
+const validMode=(m:unknown)=>m==='human'||isOpponent(m)
 
 export const cloudbreak=loadManifest(second)
 const key=(p:Pack)=>p.rules.id+'@'+p.rules.version

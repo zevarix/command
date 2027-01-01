@@ -1,0 +1,70 @@
+#tactics:not(:empty){position:absolute;top:calc(0px - var(--flow));right:var(--gap);z-index:6;display:flex;height:var(--flow);align-items:stretch;gap:4px}
+#tactics button{font:600 16px/1 var(--title);color:#bcd7ec;border:none;border-radius:0;background:transparent;padding:0 10px;gap:6px;white-space:nowrap}
+#tactics button svg{width:16px;height:16px}
+#tactics button:hover,#tactics button:focus-visible{color:white;background:#21425b}
+#tactics button[aria-pressed=true]{color:var(--cyan);background:#10354a;box-shadow:inset 0 -2px var(--cyan)}
+#tactics em{color:#cfbaff;font:500 12px var(--mono)}
+#tactics em i{color:#ff9997;font-style:normal}
+#launch-lab{display:flex;justify-content:flex-start;width:100%;color:#bde7fc;min-height:42px;margin:-6px 0 14px;gap:12px}
+#launch-lab svg:first-child{width:22px;color:var(--cyan)}
+#launch-lab svg:last-child{margin-left:auto}
+@media(max-width:1279px){#tactics em{display:none}}
+@media(max-width:1500px) and (min-width:761px) and (min-height:611px){
+ #game #table:has(#tactics:not(:empty)) #turn-flow{justify-content:flex-start;padding-left:16px}
+}
+@media(max-width:760px),(max-height:610px){
+ #tactics:not(:empty){right:5px;gap:0}
+ #tactics button{font-size:14px;padding:0 8px;gap:4px}
+ #tactics em{display:none}
+}
+@media(max-width:760px) and (orientation:portrait),(max-width:760px) and (min-height:611px){
+ #game #table:has(#tactics:not(:empty)){--flow:64px}
+ #game #table:has(#tactics:not(:empty)) #turn-flow{height:32px}
+ #tactics:not(:empty){left:0;right:0;top:-32px;height:32px;justify-content:center;gap:2px;background:#081829d9;border-bottom:1px solid #385c7266}
+}
+@media(max-height:610px) and (orientation:landscape){
+ #tactics:not(:empty){right:31%;top:calc(0px - var(--flow));height:var(--flow)}
+ #tactics button{padding:0 6px}
+ #tactics button span{display:none}
+ #game #table:has(#tactics:not(:empty)) #turn-flow{justify-content:flex-start;gap:4px;font-size:11px;padding-right:145px}
+ #game #table:has(#tactics:not(:empty)) #turn-flow b{font-size:12px;flex-shrink:0}
+ #game #table:has(#tactics:not(:empty)) #turn-flow b svg{display:none}
+}
+
+#tactics button[hidden]{display:none}
+#tactics button[aria-disabled=true]{color:#8197a9;cursor:help}
+#tactics .review-lit{background:var(--gold);color:#181c23}
+#game[data-planning=true] #turn-flow{background:#2d291f;border-color:#b09954}
+#game[data-planning=true] #turn-flow b,#game[data-planning=true] .draft-list button{color:var(--gold)}
+#game[data-planning=true] #stage{outline:1px dashed #eeba624f;outline-offset:-3px}
+#panel:has(.plan-review){width:min(540px,94vw)}
+.plan-review ol{padding-left:24px;color:var(--cyan)}
+.plan-review li{padding:9px 0;border-bottom:1px solid var(--line)}
+.plan-review li::marker{font:500 13px var(--mono)}
+.plan-review li div{display:inline-block;vertical-align:middle;width:calc(100% - 64px);color:var(--ink)}
+.plan-review li small{display:block;color:var(--gold);margin-top:5px}
+.plan-review li.later strong{color:#b3c6d7}
+.plan-review li button{padding:8px 10px;margin-left:8px}
+.plan-review footer{display:flex;flex-wrap:wrap;gap:8px}
+.plan-review footer button{flex:auto;min-height:42px}
+.plan-review [role=alert]{color:var(--gold)}
+@media(min-width:761px) and (max-width:975px) and (min-height:611px) {
+ #tactics button{font-size:14px;padding:0 6px;gap:4px}
+ #tactics button svg{width:14px}
+ #game #table:has(#tactics:not(:empty)) #turn-flow{font-size:13px;gap:8px}
+}
+@media(max-width:455px) and (orientation:portrait){
+ #tactics button{font-size:13px;padding:0 5px;gap:4px}
+ #tactics button svg{width:14px}
+ #tactics:has(.review-lit) button:not(.review-lit) svg{display:none}
+}
+@media(max-width:359px) and (orientation:portrait){
+ #tactics button{padding:0 4px}
+ #tactics:has(.review-lit) button svg{display:none}
+}
+@media(max-height:610px) and (orientation:landscape) and (max-width:680px){
+ #game #table:has(#tactics:not(:empty)) #turn-flow{padding-right:112px}
+ #game #table:has(#tactics:not(:empty)) #turn-flow strong{font-size:10px}
+ #tactics button{padding:0 4px}
+ #tactics button svg{width:14px}
+}

@@ -58,4 +58,4 @@ export interface Observation extends Position {
 // Action.card = card definition ID; duplicate cards share a legal option. piece = acting piece ID;
 // target = targeted piece ID; cell = destination/target cell (also for activate). Attack.damage pre-reaction.
 // Pack exports from ./pack: pack:Pack, setup(seed:number, decks?:string[],first?:Seat):Setup; seats 'A','B'
-// Bot exports choose(pack:Pack, view:Observation, difficulty?:'standard'|'easy'):Action
+// Bot exports choose(pack:Pack, view:Observation, difficulty?:Difficulty):Action
