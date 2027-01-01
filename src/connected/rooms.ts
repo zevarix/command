@@ -68,6 +68,7 @@ export class Rooms {
     this.#now=options.now??Date.now
     this.#deal=options.deal??(()=>randomInt(0x100000000))
     this.#slots=options.slots??ceiling.simultaneous
+    this.#report=options.onReport
     this.#budget=new Budget(options.allowance??ceiling.admissions,options.available)
     if(!Number.isSafeInteger(this.#slots)||this.#slots<0||this.#slots>ceiling.simultaneous)throw Error('Invalid room budget')
   }

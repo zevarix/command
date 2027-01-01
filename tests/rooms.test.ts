@@ -75,7 +75,8 @@ test('reserve includes both seats through completion even when all new admission
 })
 test('waiting, cancel, reporting, departure, idle expiry and stale tabs behave independently',()=>{
   let time=0
-  const h=new Rooms({now:()=>time})
+  const delivered:unknown[]=[]
+  const h=new Rooms({now:()=>time,onReport:entry=>delivered.push(entry)})
   const a=h.open(),b=h.open()
   const first=h.send(a,queue)
   assert.equal(h.send(a,{type:'cancel',room:first.room}).phase,'lobby')
@@ -92,6 +93,7 @@ test('waiting, cancel, reporting, departure, idle expiry and stale tabs behave i
   assert.equal(h.read(b).opponentOnline,true)
   for(let i=0;i<2;i++)assert.equal(h.send(b,{type:'report',room,reason:'stalling'}).reported,true)
   assert.equal(h.reports().length,1)
+  assert.deepEqual(delivered,[{room,revision:0,from:'B',at:time,reason:'stalling'}])
   assert.equal(h.read(a).reported,false)
   assert.throws(()=>h.send(a,{type:'report',room,reason:'arbitrary'}),code(400))
   time=active.expires!

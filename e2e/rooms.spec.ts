@@ -157,3 +157,38 @@ test('full host leaves active seats connected and offers new arrivals the offlin
     await host.close()
   }
 })
+
+test('room orders offer Brace before moving and only Guard with one AP left',async({browser})=>{
+  const host=await startHost({deal:()=>17})
+  const a=await browser.newPage(),b=await browser.newPage()
+  try{
+    await Promise.all([a.goto(host.origin),b.goto(host.origin)])
+    await doIt(a,'queue')
+    await expect(a.locator('main')).toHaveAttribute('data-phase','waiting')
+    await doIt(b,'queue')
+    await revision(a,0)
+    const deploy=async(p:Page,card:string,cell:number)=>{
+      await p.locator('[data-card="'+card+'"]').first().click()
+      await p.locator('[data-cell="'+cell+'"]').click()
+    }
+    await deploy(a,'R06',3)
+    await revision(b,1)
+    await deploy(b,'S01',45)
+    await revision(a,2)
+    await a.locator('[data-kind=pass]').click()
+    await revision(b,3)
+    await b.locator('[data-kind=pass]').click()
+    await revision(b,4)
+    await b.locator('[data-cell="31"]').click()
+    await b.locator('[data-kind=finish]').click()
+    await revision(a,7)
+    await expect(a.locator('[data-defense=brace]')).toHaveAttribute('data-tip',/Reach 4 tiles/)
+    await a.locator('[data-kind=move]').first().click()
+    await revision(a,9)
+    await expect(a.locator('[data-defense=brace]')).toHaveCount(0)
+    await expect(a.locator('[data-defense=guard]')).toBeVisible()
+  }finally{
+    await Promise.all([a.close(),b.close()])
+    await host.close()
+  }
+})

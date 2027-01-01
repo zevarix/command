@@ -63,11 +63,16 @@ function tile(v: Observation, cell: number, selected: Piece | undefined, actions
     <small>${pos(cell)}</small>${legalTarget ? `<span class="crosshair">${icon(marker)}</span>` : ''}</button>`
 }
 
+function canReduce(v: Observation) {
+  return !!v.pending && v.legal.some(a => a.kind === 'react' && a.damage! < v.pending!.damage)
+}
+
 function label(a: Action, v: Observation) {
   const end = a.kind === 'pass' && v.passes > 0
   const actor = v.pieces.find(p => p.id === a.piece)
   if (actor && (a.kind === 'guard' || a.label === 'Brace')) {
-    return defenseButton(a, pack.cards[actor.card].rng, !!actor.guard, false)
+    const range = pack.cards[actor.card].rng + Number(actor.module === 'homing')
+    return defenseButton(a, range, !!actor.guard, a.label === 'Brace')
   }
   const secondary = v.pieces.find(p => p.id === a.secondary)
   const text = a.kind === 'finish' ? 'Finish'
@@ -78,7 +83,8 @@ function label(a: Action, v: Observation) {
       + (tileOrder(a) ? ' · ' + pos(a.cell!) : '')
       + (a.damage !== undefined ? ' · ' + a.damage + ' damage' : '')
       + (secondary ? ' + 1 at ' + pos(secondary.cell) : '')
-  return orderButton(a, v.pieces, text, a.kind === 'react' ? 'primary' : '', '', false, end)
+  const useful = canReduce(v) ? a.kind === 'react' && a.damage! < v.pending!.damage : a.kind === 'decline'
+  return orderButton(a, v.pieces, text, useful ? 'primary' : '', '', false, end)
 }
 
 function guide(state: RoomState, card?: Card, selected?: Piece) {
@@ -91,6 +97,7 @@ function guide(state: RoomState, card?: Card, selected?: Piece) {
   if (v.pending) {
     const target = v.pieces.find(p => p.id === v.pending!.target)!
     const text = unitName(target) + ' faces ' + v.pending.damage + ' damage.'
+    if (v.self === v.decision && !canReduce(v)) return ['Your reaction',text + ' Defense cannot lower this hit. Decline to keep your reaction.']
     return v.decision === v.self ? ['Your reaction',text + ' Defend or decline below.']
       : ['Opponent reacting', text + ' Waiting for their defense.']
   }
@@ -134,6 +141,9 @@ export class Duel {
     const info = this.focus ? pack.cards[this.focus.card] : card || (selected && pack.cards[selected.card])
     this.options = !acting ? [] : v.legal.filter(a => a.kind !== 'activate' &&
       (!['deploy','tactic'].includes(a.kind) || a.card === this.card)).concat(state.previews?.[this.unit ?? ''] ?? [])
+    // With no AP left for a shot, the only benefit would be Guard.
+    const canBrace = v.activation ? v.activation.ap >= 2 && !v.activation.attacked : !selected?.disrupted
+    if (!canBrace) this.options = this.options.filter(a => a.label !== 'Brace')
     const choices = this.target === undefined ? this.options : this.options.filter(a => tileOrder(a) && a.cell === this.target)
     const direct = choices.filter(a => !tileOrder(a) || this.target !== undefined || !['move','deploy'].includes(a.kind))
     const cells = choices.filter(a => !direct.includes(a))
