@@ -68,3 +68,9 @@
  #tactics button{padding:0 4px}
  #tactics button svg{width:14px}
 }
+/* The overhead fallback has no camera buttons. Reclaim that row on short
+   portrait screens so the tactical bar leaves room for both Guard and HP. */
+@media(orientation:portrait) and (max-height:640px){
+ #game #table:has(#tactics:not(:empty)) #stage.flat{top:1px;bottom:61px}
+ #game #table:has(#tactics:not(:empty)) #stage.flat~#camera{display:none}
+}

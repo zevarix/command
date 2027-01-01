@@ -112,7 +112,7 @@ test.describe('small touch display',()=>{
   const badge=page.locator('[data-cell="3"] .ward.braced')
   await expect(badge).toBeVisible()
   await expect(badge.locator('svg')).toHaveCount(2)
-  for(const [width,height] of [[320,568],[568,320]]){
+  for(const [width,height] of [[320,568],[360,640],[568,320],[320,568]]){
    await page.setViewportSize({width,height})
    await expect.poll(()=>badge.evaluate(el=>{
     const hp=el.parentElement!.querySelector('.hp')!.getBoundingClientRect()
