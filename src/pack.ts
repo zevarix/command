@@ -19,3 +19,4 @@ export const pack:Pack = {
 export function setup(seed:number,decks=['response','security'],first:Seat=seed%2?'A':'B'):Setup {
  return {seed,first,seats:decks.map((deck,i)=>({id:String.fromCharCode(65+i),team:String.fromCharCode(65+i),deck}))}
 }
+export const standardPack = pack

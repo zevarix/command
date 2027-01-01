@@ -1,3 +1,4 @@
+import {orderButton} from './order-buttons'
 import {Practice,lessons} from './practice'
 import {pack} from './pack'
 import { $,esc,art,icon,dialog,pad } from './ui'
@@ -50,8 +51,8 @@ export function trainingUI(p:Practice,review:number|null){
  const copy=watching?(p.original.events(review!,review!-1).map(e=>e.text).join(' · ')||'Start of match'):
   done?p.feedback:lesson.goal
  const b=(key:string,label:string,primary=false)=>`<button data-do="${key}" class="${primary?'primary':''}">${label}</button>`
- const choose=(a:Action)=>`<button data-drill-action="${a.id}" data-kind="${a.kind}" class="${a.kind==='decline'?'':'primary'}">
-   ${a.kind==='pass'?'End round':esc(a.label)}${a.damage===undefined?'':`<span>${a.card?pack.cards[a.card].cost:0} CP · ${a.damage} damage</span>`}</button>`
+ const choose=(a:Action)=>orderButton(a,p.match.view().pieces,a.kind==='pass'?'End round':a.label,
+  a.kind==='decline'?'':'primary','',true,a.kind==='pass')
  $('left').innerHTML=`<div class="kicker"><i></i>Practice · ${pad(step(p)+1)} / ${pad(lessons.length)}</div>
   <h1>${lesson.title}</h1><div class="brief"><img alt="" src="${art(card.art)}"><small>Stargazer Response</small><h2>${card.name}</h2>
   <p>${id==='hold'?'A Heavy Brute at D6 is firing at your scout. Choose a response before damage lands.':

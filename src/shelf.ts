@@ -1,7 +1,7 @@
-import {capture,restore,maxSize,saveKey,type Save,type Session} from './autosave'
+import {capture,restore,matchPack,maxSize,saveKey,type Save,type Session} from './autosave'
 import {Practice} from './practice'
 import {hash} from './replay'
-import {pack} from './pack'
+import {standardPack} from './pack'
 
 const prefix=saveKey+'.shelf.'
 type Notebook={lesson:string;history:string[]}
@@ -12,16 +12,23 @@ export type Entry={
 }
 export type Row={key:string;raw:string;slot?:Entry}
 type Store=Pick<Storage,'length'|'key'|'getItem'|'setItem'|'removeItem'>
-const versions={rules:pack.rules.id+'@'+pack.rules.version,pack:pack.id+'@'+pack.version,content:hash(pack)}
+const practiceVersion={rules:standardPack.rules.id+'@'+standardPack.rules.version,
+ pack:standardPack.id+'@'+standardPack.version,content:hash(standardPack)}
 export const isSlot=(key:string)=>key.startsWith(prefix)
-export const compatible=(e:Entry)=>e.rules===versions.rules&&e.pack===versions.pack&&e.content===versions.content
+export function compatible(e:Entry){
+ if('drill' in e.data&&e.rules!==practiceVersion.rules)return false
+ try{
+  const pack=matchPack(e.rules)
+  return e.pack===pack.id+'@'+pack.version&&e.content===hash(pack)
+ }catch{return false}
+}
 export const label=(e:Entry)=>'drill' in e.data?'Practice':e.data.save.position.tape.parent?'Branch':'Skirmish'
 export function privateHand(e:Entry){
  if('drill' in e.data)return false
  const {modes}=e.data.save
  if(modes.A!=='human'||modes.B!=='human')return false
  if(!compatible(e))return true
- try{return !restore(pack,e.data.save).game.result}catch{return true}
+ try{return !restore(matchPack(e.rules),e.data.save).game.result}catch{return true}
 }
 export function locked(row:Row){
  if(row.slot)return privateHand(row.slot)
@@ -37,7 +44,9 @@ function validName(input:string){
 }
 export function makeSlot(name:string,current:Session|Practice,cursor:number|null=null):Entry{
  const data:Data=current instanceof Practice?{drill:{lesson:current.id,history:current.history}}:{save:capture(current),cursor}
- return {format:'command.slot/1',created:Date.now(),name:validName(name),...versions,data}
+ // A displaced match can use different rules from the one being promoted.
+ const {rules,pack,content}='drill' in data?practiceVersion:data.save.position.tape
+ return {format:'command.slot/1',created:Date.now(),name:validName(name),rules,pack,content,data}
 }
 export function parseEntry(raw:string):Entry{
  if(raw.length>maxSize+2048)throw Error('Oversized slot')
@@ -61,7 +70,7 @@ export function parseEntry(raw:string):Entry{
 export function openSlot(e:Entry){
  if(!compatible(e))throw Error('Open this save with its matching rules and content.')
  if('drill' in e.data)return new Practice(e.data.drill.lesson,e.data.drill.history)
- const session=restore(pack,e.data.save)
+ const session=restore(matchPack(e.rules),e.data.save)
  const cursor=e.data.cursor
  if(cursor!==null&&(!session.game.result||!Number.isSafeInteger(cursor)||cursor<0||cursor>session.game.length))
   throw Error('Invalid replay position')

@@ -102,7 +102,7 @@ export class Board {
     const previous = this.view?.pieces ?? []
     return previous.length !== next.pieces.length || previous.some((p, i) => {
       const q = next.pieces[i]
-      return q.id !== p.id || q.card !== p.card || q.owner !== p.owner || q.cell !== p.cell || q.hp !== p.hp
+      return q.id !== p.id || q.card !== p.card || q.owner !== p.owner || q.cell !== p.cell || q.hp !== p.hp || q.facing !== p.facing
     })
   }
 
@@ -147,6 +147,7 @@ export class Board {
       actor.position.copy(dest)
       actor.scale.setScalar(1)
       actor.userData.cell = p.cell
+      actor.rotation.y = p.facing ? {N:Math.PI,E:Math.PI/2,S:0,W:-Math.PI/2}[p.facing] : (p.owner==='A'?Math.PI:0)+.48
       if (!animate) continue
       const prev = old.pieces.find(q => q.id === p.id)
       if (!prev) {

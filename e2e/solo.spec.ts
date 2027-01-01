@@ -23,7 +23,7 @@ test('offline production file · tactical human controls against built-in AI thr
  page.on('pageerror',e=>errors.push(e.message))
  page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('Network dependency')})
  await context.setOffline(true)
- await page.goto(file)
+ await page.goto(file+'?seed=275')
  await expect(page.locator('canvas.board-canvas')).toHaveCount(1)
  await screenshot(page,'opening')
  const origin=await point(page,0)

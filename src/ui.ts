@@ -6,6 +6,12 @@ export const pad=(n:number)=>String(n).padStart(2,'0')
 export const pos=(n:number)=>String.fromCharCode(65+n%pack.map.width)+(Math.floor(n/pack.map.width)+1)
 export const esc=(v:unknown)=>String(v).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const paths:Record<string,string>={
+ move:'M4 6l6 6-6 6M12 6l6 6-6 6',finish:'M3 12h13M10 6l6 6-6 6M21 4v16',
+ pass:'M5 5l9 7-9 7ZM19 5v14',decline:'M5 5l14 14M19 5 5 19',
+ mark:'M12 2 22 12 12 22 2 12ZM12 8v8M8 12h8',repair:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
+ north:'M12 2 3 21l9-5 9 5Z',deploy:'M3 15v5h18v-5M12 3v12M7 10l5 5 5-5',
+ protect:'M12 2 4 5v6q0 6 8 11 8-5 8-11V5ZM12 7v8M8 11h8',
+ shield:'M12 2 3.5 5.5v5.3C3.5 16 7.6 20 12 22c4.4-2 8.5-6 8.5-11.2V5.5L12 2ZM12 6v11',
  book:'M12 6C9 3 4 4 2 4v15c3 0 7-1 10 2 3-3 7-2 10-2V4c-2 0-7-1-10 2v15',
  menu:'M4 6h16M4 12h16M4 18h16',history:'M3 12a9 9 0 1 1 3 7M3 5v7h7M12 7v6l4 2',close:'M6 6l12 12M6 18 18 6',
  zoom:'M5 12h14M12 5v14',minus:'M5 12h14',top:'M3 3h18v18H3zM3 12h18M12 3v18',left:'M11 5 4 12l7 7M4 12h16',right:'M13 5l7 7-7 7M20 12H4',
@@ -35,12 +41,13 @@ export const dialog=(label:string,content:string)=>{const panel=$('panel') as HT
 export const close=()=>($('panel') as HTMLDialogElement).close()
 export function showManual(){
  dialog('Field manual',`<section class="learn"><details open><summary>How to play · Relay Station 07</summary>
- <div class="lessons"><p><b>01 &nbsp; Deploy</b>Select a unit card and a glowing home tile. Spend command points (CP). New pieces are ready next round.</p>
- <p><b>02 &nbsp; Maneuver</b>A ready unit is selected for you. Tap another or use Next unit to compare moves for free. Move to a › tile, attack an ◎ target, use a ★ ability or choose Guard. A target can show more than one symbol. Your first order commits the unit. Spend up to 2 action points (AP), moving and attacking at most once each.</p>
+ <div class="lessons"><p><b>01 &nbsp; Deploy</b>Select a unit card and a glowing home tile. Playing one card spends command points (CP) and hands the turn to your opponent. New pieces are ready next round.</p>
+ <p><b>02 &nbsp; Maneuver</b>A ready unit is selected for you. Tap another or use Next unit to compare moves for free. Move to a › tile, attack an ◎ target, use a ★ ability or choose Guard. A target can show more than one symbol. Your first order commits the unit. Spend up to 2 action points (AP), moving and attacking at most once each. The opponent acts when you spend your last AP or choose Finish.</p>
  <p><b>03 &nbsp; Hold the line</b>Keep a mobile unit on A4, D4 or G4 when both sides pass for 1 victory point (VP). The center also grants 1 extra CP next round. Reach 8 VP or lead after round 8. Ties draw.</p></div></details>
  <details><summary>Combat, terrain and timing</summary>
  <p>Take turns playing a card, ordering one unit or passing. Units have their own AP and can act even at 0 CP. A play resets the pass count. Two consecutive passes score the round and switch initiative. Bank up to 2 unused CP, gain 5 each round plus the relay bonus, then draw 2 up to 7 in hand. No reshuffle. Each side can field 6 pieces, including at most 2 live tokens. Structures cannot score. Tokens can.</p>
- <p>HP is health. MOV counts orthogonal steps. RNG is orthogonal attack distance. Walls and blocked tiles break sight, even on corners. Other pieces block movement only. Damage equals ATK minus ARM and protection, minimum 1. Cover and Guard each absorb 1. Guard lasts one hit or until round end. Mark adds 1 to the next hit. Slowed reduces next movement by 1, minimum 1. Disrupted leaves the unit with 1 AP next time. Spread and Homing replace one another and expire after attacking or at round end.</p>
+ <p>HP is health. MOV counts orthogonal steps. RNG is orthogonal attack distance. Walls and blocked tiles break sight, even on corners. Other pieces block movement only. Damage equals ATK minus ARM and protection, minimum 1. Cover and Guard each absorb 1. Guard costs 1 AP and lasts one direct hit or until round end. Splash damage bypasses Guard. The Support Specialist can instead spend 1 AP on Brace for the same Guard and +1 range on its next shot this turn. Brace before shooting. If you have only 1 AP, use Guard. Hover an order, focus it with the keyboard or hold it on touch to see its cost and effect. Mark adds 1 to the next hit. Slowed reduces next movement by 1, minimum 1. Disrupted leaves the unit with 1 AP next time. Spread and Homing replace one another and expire after attacking or at round end.</p>
+ <p><b>Directional armor (optional)</b> In Game menu choose Directional before starting a match. After a mobile unit acts, choose its facing for free. North points toward row 7. Direct shots from the front deal 1 less damage, sides and exact diagonals deal 1 more, and rear shots deal 2 more. The minimum is 1. This does not affect splash damage or structures. Resolve a reaction first, then turn the attacker.</p>
  <p>Reserve 1 CP for Cover Protocol or use an adjacent Bulwark. Each side can react once per round. For example, a Heavy Brute shooting an unarmored operative on open ground deals 3. Cover Protocol cuts it to 1. The slow still lands.</p>
  </details>
  <details class="control-help"><summary>Keyboard, touch and gamepad</summary>

@@ -1,3 +1,4 @@
+import {matchPack} from './autosave'
 import {objectives} from './geometry'
 import {pack} from './pack'
 import {Match,type Transcript} from './replay'
@@ -48,7 +49,8 @@ function line(game:Match,tape:Transcript,common:number){
 // an identical position nor when play actually diverged.
 export function compare(original:Match,branch:Match){
   const a=original.exportPrivate(),b=branch.exportPrivate()
-  const left=Match.load(pack,a),right=Match.load(pack,b)
+  const rules=matchPack(a.rules)
+  const left=Match.load(rules,a),right=Match.load(rules,b)
   if(a.initial!==b.initial||a.setup.seed!==b.setup.seed||a.setup.first!==b.setup.first||
       a.setup.seats.some((s,i)=>s.deck!==b.setup.seats[i].deck)){
     throw Error('Choose two recordings with the same opening.')

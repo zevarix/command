@@ -1,3 +1,4 @@
+import { aspectModifier } from './facing'
 import { distance, objectives, paths, visible } from './geometry'
 import type { Action, Cell, Decision, Observation, Pack, Piece } from './types'
 
@@ -111,7 +112,8 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
       if (dist(from, target.cell) > range || !sight(from, target.cell)) continue
       const cover = map.tiles[target.cell] === 'cover' && !homing && !rush
       const marked = target.marked === self || mark === target.id
-      const damage = Math.max(1, c.atk + Number(marked) - cards[target.card].arm - Number(cover) - Number(!!target.guard))
+      const angle = rules.facing ? aspectModifier(target, from, map.width) : 0
+      const damage = Math.max(1, c.atk + Number(marked) + angle - cards[target.card].arm - Number(cover) - Number(!!target.guard))
       const splash = p.module === 'spread' ? Math.max(0, ...enemies
         .filter(e => dist(e.cell, target.cell) === 1 && sight(from, e.cell))
         .map(e => hit(e, 1))) : 0
@@ -220,6 +222,21 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     const follow = standard && activation && activation.ap > 1 && !activation.attacked
     switch (a.kind) {
       case 'pass': case 'finish': case 'decline': return 0
+      case 'face': {
+        // Prefer protection against nearby ready shooters. Preserve orientation
+        // when no visible threat distinguishes the available choices.
+        const defender = { ...actor!, facing: a.facing }
+        let value = actor!.facing === a.facing ? 0.01 : 0
+        for (const enemy of enemies) {
+          const gun = cards[enemy.card]
+          if (!gun.atk || !sight(enemy.cell, defender.cell)) continue
+          const steps = dist(enemy.cell, defender.cell)
+          const inRange = steps <= gun.rng + Number(enemy.module === 'homing')
+          const urgency = (enemy.ready ? 3 : 1) * (inRange ? 3 : 1)
+          value -= aspectModifier(defender, enemy.cell, map.width) * gun.atk * urgency / steps
+        }
+        return value
+      }
       case 'react': {
         const hp = piece(pending!.target).hp
         const saved = Math.min(hp, pending!.damage) - Math.min(hp, a.damage!)
@@ -261,7 +278,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   for (const a of legal) {
     let value = score(a)
     // Easy is intentionally less precise but reproducible from the same view.
-    if (!standard && value > 0 && !pending) {
+    if (!standard && value > 0 && !pending && a.kind !== 'face') {
       let salt = view.revision
       for (const ch of a.id) salt = Math.imul(salt ^ ch.charCodeAt(0), 16777619)
       value += (salt >>> 0) % 10
@@ -314,6 +331,7 @@ export async function decide(view: Observation, provider: Provider, timeoutMs = 
   const request = freeze(structuredClone(view))
   const { self: seat, revision, legal } = request
   const escape = legal.find(a => a.kind === (request.pending ? 'decline' : request.activation ? 'finish' : 'pass'))
+    ?? legal.find(a => a.kind === 'face' && a.facing === request.pieces.find(p => p.id === a.piece)?.facing)
   if (!escape || request.decision !== seat || request.outcome) throw new Error('No decision for this seat')
   const controller = new AbortController()
   const start = performance.now()

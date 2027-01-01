@@ -1,6 +1,7 @@
 // All positions are row-major cell indices. Row zero faces the local first seat.
 export type Seat = string
 export type Cell = number
+export type Facing = 'N'|'E'|'S'|'W'
 export type Terrain = 'floor'|'wall'|'cover'|'objective'|'relay'
 export interface BoardMap {
   id:string; version:string; width:number; height:number; tiles:Terrain[]
@@ -14,12 +15,12 @@ export interface Card {
 }
 export interface Pack {
   id:string; version:string; cards:Record<string,Card>; decks:Record<string,string[]>
-  map:BoardMap; rules:{id:string; version:string; cap:number; tokenCap:number; goal:number; rounds:number; income:number; bank:number; handCap:number}
+  map:BoardMap; rules:{id:string; version:string; cap:number; tokenCap:number; goal:number; rounds:number; income:number; bank:number; handCap:number; facing?:boolean}
 }
 export interface Setup {seed:number; seats:{id:Seat;team:string;deck:string}[]; first:Seat}
 export interface Piece {
   id:string; owner:Seat; card:string; cell:Cell; hp:number; ready:boolean
-  guard?:boolean; marked?:Seat; module?:'spread'|'homing'; slowed?:boolean; disrupted?:boolean; lastDisrupt?:number; charges?:number
+  facing?:Facing; guard?:boolean; marked?:Seat; module?:'spread'|'homing'; slowed?:boolean; disrupted?:boolean; lastDisrupt?:number; charges?:number
 }
 export interface Player {
   id:Seat; team:string; deck:string; cp:number; vp:number; hand:string[]; pile:string[]; discard:string[]; reacted:boolean
@@ -33,10 +34,10 @@ export interface Position {
   pieces:Piece[]; blocked:Cell[]; activation?:Activation; pending?:Pending; outcome?:Outcome
 }
 export interface State extends Position {players:Record<Seat,Player>}
-export type Kind = 'deploy'|'tactic'|'activate'|'move'|'attack'|'ability'|'guard'|'finish'|'pass'|'react'|'decline'
+export type Kind = 'deploy'|'tactic'|'activate'|'move'|'attack'|'ability'|'guard'|'finish'|'pass'|'react'|'decline'|'face'
 export interface Action {
   id:string; kind:Kind; label:string; card?:string; piece?:string; target?:string
-  cell?:Cell; secondary?:string; path?:Cell[]; damage?:number
+  facing?:Facing; cell?:Cell; secondary?:string; path?:Cell[]; damage?:number
 }
 export interface Decision {revision:number; seat:Seat; action:string}
 export interface Observation extends Position {

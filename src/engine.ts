@@ -110,8 +110,15 @@ class Transition {
       }
       case 'finish':
         this.log(kind, player.id + ' ends activation', cell)
+        this.finishUnit()
+        return
+      case 'face': {
+        const actor = pieceById(s, piece!)
+        actor.facing = action.facing!
+        this.log(kind, this.name(actor) + ' faces ' + actor.facing, actor.cell)
         this.completeTurn()
         return
+      }
       case 'react':
       case 'decline':
         if (kind === 'react') {
@@ -154,7 +161,18 @@ class Transition {
         return
       }
     }
-    if (a.ap === 0) this.completeTurn()
+    if (a.ap === 0) this.finishUnit()
+  }
+
+  // Reactions resolve before a final facing decision. The active player
+  // keeps the decision until the facing is chosen, with no AP to spend.
+  private finishUnit() {
+    const activation = this.state.activation!
+    if (this.pack.rules.facing && pieceById(this.state, activation.piece).facing) {
+      activation.ap = 0
+      return
+    }
+    this.completeTurn()
   }
 
   private completeTurn() {
@@ -176,6 +194,7 @@ class Transition {
     const piece: Piece = {
       id: 'p' + this.state.revision, owner: player.id, card, cell, hp: def.hp, ready: false,
     }
+    if (this.pack.rules.facing && mobile(def)) piece.facing = player.id === 'A' ? 'N' : 'S'
     if (def.effect === 'generate') piece.charges = 2
     this.state.pieces.push(piece)
     const token = def.type === 'token'
@@ -248,7 +267,7 @@ class Transition {
     }
     if (secondary) this.hit(secondary, 1)
     s.decision = s.active
-    if (s.activation!.ap === 0) this.completeTurn()
+    if (s.activation!.ap === 0) this.finishUnit()
   }
 
   private hit(p: Piece, damage: number) {

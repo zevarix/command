@@ -20,7 +20,7 @@ async function launch(p:Page){
     return id==='webgl2'?null:Reflect.apply(orig,this,[id,...args])
   } as typeof orig
  })
- await p.goto(file)
+ await p.goto(file+'?seed=275')
  await p.locator('[data-hand="1"]').click()
  await tile(p,3).press('Enter')
  await step(p,2)

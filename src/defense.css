@@ -1,0 +1,123 @@
+#order-tip{
+ position:fixed;z-index:20;pointer-events:none;width:min(270px,94vw);
+ background:#061524fa;border:1px solid #5988a7;box-shadow:0 6px 18px #0008;
+ font:500 15px/1.35 Barlow,sans-serif;color:var(--ink);border-radius:7px;padding:10px 13px
+}
+#order-tip strong{display:block;margin-bottom:4px;font:700 18px var(--title);color:var(--cyan)}
+#game #orders button[data-defense]{
+ display:flex;flex-direction:column;gap:3px;letter-spacing:0;text-transform:none;white-space:nowrap;
+ min-width:0;min-height:46px;line-height:1.05;padding:5px 9px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+.defense-name{display:flex;align-items:center;justify-content:center;gap:4px;font:700 17px/1 var(--title)}
+.defense-name .ico{width:16px;height:16px;stroke-width:2}
+.defense-name .ico+.ico{margin-left:-5px}
+.defense-effect{font:500 13px/1.1 Barlow,sans-serif;color:#bfddf2}
+.primary .defense-effect{color:#08304a}
+@media(min-width:761px) and (min-height:611px){
+ #game #orders:has([data-defense])>small{display:none}
+ #game #orders:has([data-defense])>div{display:grid;grid-template-columns:1fr;gap:4px;margin:0}
+ #game #orders button[data-defense]{min-height:40px;gap:2px;padding:4px}
+ #game #orders:has([data-defense]) button:not([data-defense]){min-height:34px;padding:5px 7px;font-size:14px}
+}
+@media(max-width:760px),(max-height:610px){
+ #game #orders:has([data-defense])>div{gap:4px}
+ #game #orders button[data-defense]{padding:4px 6px;min-height:44px}
+ #game #orders:has([data-defense]) button:not([data-defense]){padding:4px 6px;font-size:13px;letter-spacing:0;min-height:44px}
+ .defense-name{font-size:15px;gap:3px}
+ .defense-effect{font-size:12px}
+ .defense-name .ico{width:14px;height:14px}
+}
+@media(max-width:389px) and (orientation:portrait){
+ #order-tip{padding-block:6px}
+ #game:has([data-defense=brace]) #power{display:none}
+ #game #orders:has([data-defense=brace]){grid-column:1/-1}
+ #game #orders:has([data-defense=brace])>div{justify-content:center}
+}
+@media(max-height:610px) and (orientation:landscape) and (max-width:690px){
+ #game #orders button[data-defense]{padding-inline:3px}
+ #game #orders:has([data-defense]) button:not([data-defense]){padding-inline:3px;font-size:12px}
+ .defense-effect{font-size:11px;letter-spacing:-.02em}
+ .defense-name{font-size:14px;gap:2px}
+ .defense-name .ico{width:12px;height:12px}
+ .defense-name .ico+.ico{margin-left:-3px}
+}
+#game #orders button[data-order]{gap:5px;letter-spacing:0;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;line-height:1.1}
+#orders button[data-order] svg,.choices [data-order] svg{height:17px;width:17px;stroke-width:2}
+#orders button[data-order=north] svg{fill:currentColor}
+button[data-kind=face][data-facing=E] svg{transform:rotate(90deg)}
+button[data-kind=face][data-facing=S] svg{transform:rotate(180deg)}
+button[data-kind=face][data-facing=W] svg{transform:rotate(270deg)}
+#game #orders:has([data-kind=face])>div{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+#game #orders button[data-kind=face]{min-width:38px;min-height:39px;padding:4px}
+#game #orders:has([data-kind=face])>small{color:var(--gold)}
+#game #orders button[data-kind=face] .ico{height:17px;width:17px}
+@media(max-width:760px),(max-height:610px){
+ #game #orders button[data-order]{gap:3px;padding-inline:5px;font-size:13px}
+ #game #orders button[data-order] .ico{width:13px;height:13px}
+ #game #orders:has([data-kind=face])>div{grid-template-columns:repeat(4,1fr);gap:3px}
+ #game #orders button[data-kind=face]{padding:2px;min-width:35px;min-height:42px}
+ #game:not([data-lesson]) #orders:has(button:nth-child(3)) button[data-order]{padding-inline:4px;font-size:12px}
+ #game:not([data-lesson]) #orders:has(button:nth-child(3)) button[data-order] .ico{width:12px;height:12px}
+}
+@media(min-height:611px) and (min-width:761px){
+ #game:not([data-lesson],[data-phase=replay]) #orders:has(button:nth-child(3))>small{display:none}
+ #game:not([data-lesson],[data-phase=replay]) #orders:has(button:nth-child(3)):not(:has([data-kind=face]))>div{display:grid;grid-template-columns:1fr;margin:0;gap:4px}
+ #game:not([data-lesson],[data-phase=replay]) #orders:has(button:nth-child(3)) button{min-height:34px;padding:4px 7px;font-size:14px}
+}
+.tile .ward,.tile .bearing{display:flex;align-items:center;position:absolute;z-index:3;pointer-events:none}
+.tile .ward{
+ top:12%;right:2%;gap:1px;border-radius:40%;background:#071b27f2;color:#95ffdf;border:1px solid currentColor;
+ padding:2px;box-shadow:0 0 6px #58eeca7a
+}
+.ward .ico{width:clamp(11px,calc(.17 * var(--s)),20px);height:clamp(11px,calc(.17 * var(--s)),20px);stroke-width:2.2}
+.tile .ward.braced{color:#ffe197;background:#301f0c}
+.tile .bearing{left:2%;top:12%;border-radius:50%;padding:1px;border:1px solid currentColor;color:var(--tint);background:#041421}
+.bearing .ico{width:clamp(10px,calc(.16 * var(--s)),17px);height:clamp(10px,calc(.16 * var(--s)),17px);fill:currentColor;transform:rotate(var(--angle))}
+@keyframes shieldGlow{0%,100%{box-shadow:0 0 2px currentColor}50%{box-shadow:0 0 9px currentColor}}
+@media(prefers-reduced-motion:no-preference){.tile .ward{animation:shieldGlow 2.5s ease-in-out infinite}}
+/* Reserve opposite corners for facing and Guard, and a separate row for HP.
+   Use projected tile size so the far rank also fits after orbit and zoom. */
+.tile{container:board-cell / size}
+.tile .hp{top:auto;bottom:6%;transform:translateX(-50%)}
+.tile .hp .diamond{font:inherit;border:none;margin:0 3px 0 0;padding:0}
+#stage #projection .tile[data-owner]:not([data-owner='']) .order-symbol{
+ left:50%;top:22%;padding:0;font-size:clamp(10px,17cqw,16px)
+}
+.flat .tile{width:calc(var(--column)*.9)}
+.flat .tile .hp{bottom:0}
+.flat .tile .ward,.flat .tile .bearing{top:0}
+.flat .tile .hp+span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:700 clamp(10px,28cqh,18px)/1 var(--title)}
+@container board-cell (height < 58px){
+ .tile .hp{bottom:2%;font-size:10px;line-height:1.1;min-width:13px;padding:0 2px}
+ .tile .hp b{font-size:9px;margin-right:2px;padding-right:2px}
+ .tile .ward,.tile .bearing{top:3%;padding:0}
+ .tile .ward .ico,.tile .bearing .ico{width:clamp(9px,21cqw,13px);height:clamp(9px,21cqw,13px)}
+ #stage #projection .tile[data-owner]:not([data-owner='']) .order-symbol{font-size:clamp(9px,17cqw,10px);border:none}
+}
+@container board-cell (height < 42px){
+ .tile .hp{bottom:2%;line-height:1;padding:0 1px;min-width:11px}
+ .tile .hp b{font-size:0;margin-right:1px;padding:0;border:none}
+ .tile .hp b:before{content:"◆";font:8px var(--mono)}
+ .tile .hp .diamond{font-size:0;margin-right:1px}
+ .tile .hp span{font-size:8px;letter-spacing:-1px;word-spacing:-4px}
+ .tile .hp:has(span) b{display:none}
+ .tile .ward,.tile .bearing{top:0;border:none;gap:0}
+ .flat .tile .hp+span{top:auto;bottom:0;left:2%;transform:none;font-size:11px}
+ .flat .tile .hp{left:auto;right:3%;transform:none}
+}
+@container board-cell (height < 31px){
+ .tile .hp{bottom:0;border:none;min-width:10px}
+ .tile .ward .ico,.tile .bearing .ico{width:clamp(7px,38cqw,10px);height:clamp(7px,38cqw,10px)}
+ .tile .ward.braced .ico{width:min(27cqw,10px)}
+ .flat .tile .hp+span{font-size:10px}
+ .flat .tile .hp{right:0}
+ .flat .tile .ward .ico,.flat .tile .bearing .ico{height:min(10px,44cqh);width:min(10px,44cqh)}
+ #stage.flat #projection .tile[data-owner]:not([data-owner='']) .order-symbol{height:min(10px,44cqh);line-height:1;letter-spacing:-1px}
+}
+@container board-cell (width < 36px){
+ .tile:has(.order-symbol) .hp{left:0;transform:none;min-width:8px;padding-inline:0}
+ .tile .hp b{display:none}
+ #stage #projection .tile[data-owner]:not([data-owner='']) .order-symbol{
+  right:0;left:auto;bottom:0;top:auto;transform:none;min-width:0;height:10px;line-height:10px;font-size:8px;letter-spacing:-1px
+ }
+}

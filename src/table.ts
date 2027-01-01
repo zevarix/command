@@ -1,12 +1,14 @@
+import {compass} from './facing'
 import { Board } from './board'
+import { mapOrder } from './map-orders'
 import { holdToRead } from './controls'
 import { pack } from './pack'
-import { $,pos,statuses,esc } from './ui'
+import { $,pos,statuses,esc,icon } from './ui'
 import type {Action,Observation} from './types'
 
 type Point={x:number;y:number;size:number}
 export function table(pick:(n:number)=>void){
- const host=$('stage'),projection=$('projection')
+ const host=$('stage'),projection=$('projection'),tableArea=$('table')
  let points:Point[]=[],board:Board|undefined,hover:number|null=null,view:Observation,selected:number|null,targets:Action[]=[]
  const tiles=pack.map.tiles.map((terrain,n)=>{
   const b=document.createElement('button')
@@ -28,12 +30,27 @@ export function table(pick:(n:number)=>void){
   projection.appendChild(b)
   return b
  })
+ function bearings(){
+  // Derive north from projected neighbors, including after orbit and zoom.
+  for(const piece of view?.pieces??[]){
+   if(!piece.facing)continue
+   const n=piece.cell,w=pack.map.width
+   const delta={N:w,E:1,S:-w,W:-1}[piece.facing]
+   const ahead=n+delta
+   const reverse=!points[ahead]||(Math.abs(delta)===1&&Math.floor(ahead/w)!==Math.floor(n/w))
+   const t=points[reverse?n-delta:ahead],o=points[n]
+   if(!o||!t)continue
+   const angle=Math.atan2(t.y-o.y,t.x-o.x)+Math.PI/2+(reverse?Math.PI:0)
+   tiles[n].style.setProperty('--angle',angle+'rad')
+  }
+ }
  function locate(p:Point[]){
   points=p
   p.forEach(({x,y,size},i)=>{
    const b=tiles[i];b.style.transform='translate('+x+'px,'+y+'px) translate(-50%, -50%)'
    b.style.setProperty('--s',size+'px')
   })
+  bearings()
  }
  function over(n:number|null){
   hover=n
@@ -46,7 +63,8 @@ export function table(pick:(n:number)=>void){
   tip.hidden=false
   const pad=tip.offsetWidth/2+5,above=host.offsetTop+y-size*.65-tip.offsetHeight
   tip.style.left=Math.max(pad,Math.min(innerWidth-pad,host.offsetLeft+x))+'px'
-  tip.style.top=(above>3?above:host.offsetTop+y+size*.55)+'px'
+  const preferred=above>3?above:host.offsetTop+y+size*.55
+  tip.style.top=Math.max(3,Math.min(preferred,tableArea.clientHeight-tip.offsetHeight-3))+'px'
  }
  try{
   const gl=document.createElement('canvas').getContext('webgl2')
@@ -61,7 +79,10 @@ export function table(pick:(n:number)=>void){
   }
   const resize=()=>{
    const s=Math.min(host.clientWidth/pack.map.width,host.clientHeight/pack.map.height)*.96
-   locate(tiles.map((_,i)=>({x:host.clientWidth/2+(i%pack.map.width-3)*s,y:host.clientHeight/2+(3-Math.floor(i/pack.map.width))*s,size:s})))
+   // On short screens, use free horizontal space for the unit ID and HP.
+   const col=Math.min(host.clientWidth/pack.map.width*.96,Math.max(s,48))
+   host.style.setProperty('--column',col+'px')
+   locate(tiles.map((_,i)=>({x:host.clientWidth/2+(i%pack.map.width-3)*col,y:host.clientHeight/2+(3-Math.floor(i/pack.map.width))*s,size:s})))
   }
   new ResizeObserver(resize).observe(host);resize()
  }
@@ -73,8 +94,10 @@ export function table(pick:(n:number)=>void){
    hover=null;$('tooltip').hidden=true
    tiles.forEach((b,n)=>{
     const p=v.pieces.find(p=>p.cell===n),at=actions.filter(a=>a.cell===n),terrain=pack.map.tiles[n]
-    const labels=new Set(at.map(a=>a.kind==='attack'?'Attack · '+a.damage+' DMG':a.label))
-    const route=at.find(a=>a.path)?.path?.map(pos).join(' › ')
+    const labels=new Set(at.map(a=>mapOrder(a,v.pieces)))
+    const move=at.find(a=>a.path)
+    const start=move&&v.pieces.find(p=>p.id===move.piece)
+    const route=start&&move?.path?[start.cell,...move.path].map(pos).join(' › '):''
     const symbols=new Set(at.map(a=>a.kind==='attack'?'◎':a.kind==='move'?'›':a.kind==='deploy'?(board?'':'+'):'★'))
     const badge=[...symbols].join('')
     const ready=units.some(u=>u.cell===n)
@@ -82,13 +105,18 @@ export function table(pick:(n:number)=>void){
     b.dataset.legal=at[0]?.kind??''
     b.dataset.owner=p?.owner??''
     b.classList.toggle('active',n===cell)
-    const details=[pos(n),v.blocked.includes(n)?'Blocked':terrain,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),ready&&(cell===n?'Ready selected':'Ready'),...labels,route].filter(Boolean)
+    const braced=p&&v.activation?.piece===p.id&&v.activation.braced&&!v.activation.attacked&&v.activation.ap>0
+    const shield=p?.guard?`<span aria-hidden="true" class="ward${braced?' braced':''}">${icon('shield')}${braced?icon('aim'):''}</span>`:''
+    const facing=p?.facing?`<span aria-hidden="true" class="bearing ${p.owner}">${icon('north')}</span>`:''
+    b.dataset.facing=p?.facing??''
+    const details=[pos(n),v.blocked.includes(n)?'Blocked':terrain,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),p?.guard&&'−1 next hit this round',braced&&'Braced +1 range',p?.facing&&'Facing '+compass[p.facing],ready&&(cell===n?'Ready selected':'Ready'),...labels,route].filter(Boolean)
     b.setAttribute('aria-label',details.join(' '))
     b.dataset.tip=details.join(' · ')
-    b.innerHTML=(p?`<span class="hp ${p.owner} ${p.ready?'ready':''}">${ready?'<b>Ready</b>':p.ready?'◆ ':''}${p.hp}${p.guard?' ◈':''}${p.marked?' ⊕':''}${p.slowed||p.disrupted?' !':''}</span>`:'')+
+    b.innerHTML=(p?`<span class="hp ${p.owner} ${p.ready?'ready':''}">${ready?'<b>Ready</b>':p.ready?'<b class="diamond">◆</b>':''}${p.hp}${p.marked?'<span> ⊕</span>':''}${p.slowed||p.disrupted?'<span> !</span>':''}</span>`:'')+
      (!board?`<span>${p?esc(p.card):v.blocked.includes(n)?'×':({floor:'',cover:'▱',objective:'◇',relay:'✦',wall:'▤'}[terrain])}</span>`:'')+
-     (badge?`<span aria-hidden="true" class="order-symbol">${badge}</span>`:'')
+     shield+facing+(badge?`<span aria-hidden="true" class="order-symbol">${badge}</span>`:'')
    })
+   bearings()
    board?.update(view,selected,targets,null,implicit)
    const focused=tiles.findIndex(t=>t===document.activeElement)
    if(focused>=0)over(focused)

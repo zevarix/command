@@ -15,7 +15,7 @@ async function smoke(type){
   p.on('pageerror',err=>errors.push(err.message))
   p.on('request',req=>{if(/^https?:/.test(req.url()))errors.push('External request')})
   p.setDefaultTimeout(12000)
-  await p.goto(pathToFileURL(resolve('dist/Command.html')).href)
+  await p.goto(pathToFileURL(resolve('dist/Command.html')).href+'?seed=275')
   await p.waitForSelector('#game[data-revision="0"]')
   const webgl=!!await p.locator('canvas.board-canvas').count()
   await p.click('[data-hand="1"]')

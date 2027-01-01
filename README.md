@@ -18,13 +18,21 @@ Open **Game menu → Practice → Hold D4**. A Heavy Brute is about to hit your 
 
 ## Your first match
 
-1. **Deploy** a unit from your hand on a glowing + tile. Try Recon Specialist on the middle tile of your home row. A new unit is ready next round.
+1. **Deploy** a unit from your hand on a glowing + tile. Try the selected unit on the middle tile of your home row. A new unit is ready next round.
 2. **Compare moves** when the game selects a ready unit. Choose another miniature, use **Next unit**, or press **Q** and **E** to cycle. Previewing is free. Selecting a card also lets you preview its targets. Choose **Details** or the portrait to read the full card. Press **Esc** to return to the unit.
 3. **Give an order** by selecting a blue tile to move or selecting a target and choosing an order such as **Attack** or **Mark**. Choose **Guard** to absorb one damage. Press **Protect** or **Repair** to help an adjacent ally. Clicking a miniature only changes the selection. Your first order commits the unit. Most units have two action points (AP). A unit can move once and attack once. You can give orders even at zero command points (CP).
 4. **Pass** when you are done. Both players alternate one card, one unit or a pass at a time. Two consecutive passes score the round. A mobile piece on a gold site earns 1 victory point (VP). The center adds 1 CP next round. Bank up to 2 unused CP.
 5. **Win** by reaching 8 VP or leading after eight rounds. Ties draw.
 
-The menu offers two local players on one device, two computer difficulties, AI exhibition, faction selection, initiative and a repeatable seed. The field manual contains the rules, 20 playable designs including tokens, and 70 designs for exploration.
+**Watch the turn bar** above the board. Playing a card gives the opponent a turn immediately. Ordering a unit keeps you in control until you spend its last AP or choose **Finish**. A reaction pauses the attack. It does not start another turn.
+
+**Hover, focus or hold an order** for its cost and effect. A shield means **Guard**, which reduces the next hit this round by 1, to a minimum of 1. A Support Specialist can choose **Brace** for the same 1 AP. It adds Guard and extends the next shot this turn by one tile. Look for a shield with a crosshair. Shoot with the remaining AP.
+
+**Game menu → Armor → Directional · Test** adds a free facing choice after a mobile unit acts. North points toward row 7. Direct shots from the front deal 1 less damage, sides and exact diagonals deal 1 more, and rear shots deal 2 more. Structures and splash damage are unchanged. Standard remains the default. Each replay keeps its rules.
+
+New matches and rematches shuffle both decks. Leave **Seed** blank to shuffle, or enter the same number with the same decks to repeat a deal. Refresh restores your game, including the original opening hand. Practice uses fixed positions.
+
+The menu also offers two local players on one device, two computer difficulties, AI exhibition, faction selection and initiative. The field manual contains the rules, 20 playable designs including tokens, and 70 designs for exploration.
 
 Drag to orbit, right-drag to pan and scroll or pinch to zoom. Use the grid button for an overhead view. Press 1–7 for cards. Tab to the board, use the arrow keys and press Enter to select. Browsers without WebGL can use the 2D board.
 

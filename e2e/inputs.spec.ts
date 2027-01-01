@@ -57,7 +57,7 @@ for(const device of ['keyboard','touch','controller']){
   page.on('pageerror',e=>errors.push(e.message))
   if(pad)await installPad(page)
   try{
-   await page.goto(gameURL)
+   await page.goto(gameURL+'?seed=275')
    const $=(s:string)=>page.locator(s)
    const trigger=async(index:number,key:string,button:string,hold=0)=>{
     if(pad)await press(page,index,hold)
@@ -149,7 +149,7 @@ test('holding reads a tile, dragging and pinching cancel the press, tapping depl
   }
   const input=(type:'touchStart'|'touchMove'|'touchEnd',...touchPoints:{x:number,y:number,id:number}[])=>
    cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
-  await page.goto(gameURL)
+  await page.goto(gameURL+'?seed=275')
   await page.locator('[data-do=cam-top]').tap()
   const p=await point()
   const revision=page.locator('#game')
@@ -178,7 +178,7 @@ test('holding reads a tile, dragging and pinching cancel the press, tapping depl
 
 test('a controller reaches practice, hint, response and return without moving the match',async({page})=>{
  await installPad(page)
- await page.goto(gameURL)
+ await page.goto(gameURL+'?seed=275')
  const pad=(n:number)=>press(page,n)
  const navigate=async(selector:string)=>{
   const target=page.locator(selector)

@@ -13,7 +13,7 @@ async function openGame(page: Page) {
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message))
   await page.context().route('**/*', async route => {
-    const url = route.request().url()
+    const url = route.request().url().split('?')[0]
     const file = url === site ? 'index.html' : url.slice(site.length)
     if (!url.startsWith(site) || !files.has(file)) {
       errors.push(url)
@@ -29,7 +29,7 @@ async function openGame(page: Page) {
       },
     })
   })
-  await page.goto(site)
+  await page.goto(site+'?seed=275')
   await at(page, 0, 'turn', 'A')
   await expect(page.locator('.flat .tile')).toHaveCount(49)
   return errors

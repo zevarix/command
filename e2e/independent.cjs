@@ -278,7 +278,10 @@ async function exercise(browser) {
     assert.match(await $('#error').innerText(),/Incompatible/)
     await shot('17-incompatible')
     await at(0,'turn','A')
-    await click('close')
+    // Rematches shuffle. Restore this route's intended setup explicitly.
+    await $('#seed').fill('275')
+    await $('#setup button[type=submit]').click()
+    await at(0,'turn','A')
     await deploy('Recon Specialist','D1')
     await pass(1)
     await deploy('Response Operative','E1')

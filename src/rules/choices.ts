@@ -1,4 +1,5 @@
-import type { Action, Activation, Card, Cell, Pack, Pending, Piece, Player, State } from '../types'
+import type { Action, Activation, Card, Cell, Facing, Pack, Pending, Piece, Player, State } from '../types'
+import { aspectModifier, compass } from '../facing'
 import { distance, neighbors, paths, visible } from '../geometry'
 
 export function mobile(card: Card): boolean {
@@ -99,6 +100,12 @@ export class Choices {
     const p = pieceById(this.state, a.piece)
     const piece = p.id, cell = p.cell
     const def = this.pack.cards[p.card]
+    if (a.ap === 0 && this.pack.rules.facing && p.facing) {
+      for (const facing of Object.keys(compass) as Facing[]) {
+        this.offer({ kind: 'face', piece, cell, facing, label: 'Face ' + compass[facing] })
+      }
+      return
+    }
     if (a.ap > 0) {
       if (!a.moved && def.mov > 0) {
         const budget = Math.max(1, def.mov - Number(!!a.slowed))
@@ -154,7 +161,8 @@ export class Choices {
       if (distance(map, p.cell, cell) > range || !visible(map, blocked, p.cell, cell)) continue
       const cover = !ignoreCover && map.tiles[cell] === 'cover'
       const power = def.atk + Number(enemy.marked === p.owner)
-      const damage = Math.max(1, power - cards[enemy.card].arm - Number(cover) - Number(!!enemy.guard))
+      const angle = this.pack.rules.facing ? aspectModifier(enemy, p.cell, map.width) : 0
+      const damage = Math.max(1, power + angle - cards[enemy.card].arm - Number(cover) - Number(!!enemy.guard))
       const shot = {
         kind: 'attack' as const, piece: p.id, target, cell, damage, label: 'Attack ' + cards[enemy.card].name,
       }

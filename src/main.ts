@@ -5,6 +5,10 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import './duel.css'
+import {orderButton,hitAngle} from './order-buttons'
+import {turnFlow} from './turn-flow'
+import {directionalPack} from './facing'
+import {defenseButton,orderTips} from './defense'
 import {installControls} from './controls'
 import {showShelf,shelf} from './shelf-view'
 import './compare.css'
@@ -12,19 +16,27 @@ import {showComparison,examplePair} from './compare'
 import {Practice} from './practice'
 import {trainingUI, chooseLesson, rememberDrill, lastDrill} from './training'
 import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,art } from './ui'
-import { pack, setup, names } from './pack'
+import { standardPack, setup, names } from './pack'
 import { Match } from './replay'
-import { Autosave, saveKey, type Mode, type Modes } from './autosave'
+import { Autosave, matchPack, saveKey, type Mode, type Modes } from './autosave'
 import { Mixer } from './audio'
 import { cuesFor } from './cues'
 import { choose } from './bot'
 import { table } from './table'
 import type { Action, Observation, Seat } from './types'
 
+const hideOrderTip=orderTips()
+let pack=standardPack
 const autosave=new Autosave()
 const panel=$('panel') as HTMLDialogElement
 const map=table(pick)
-let game=new Match(pack,setup(275)), modes:Modes={A:'human',B:'standard'}
+function shuffleSeed(previous?:number){
+ const n=crypto.getRandomValues(new Uint32Array(1))[0]
+ return n===previous?(n+1)>>>0:n
+}
+const requestedSeed=new URLSearchParams(location.search).get('seed')
+const openingSeed=requestedSeed&&/^\d{1,10}$/.test(requestedSeed)&&Number(requestedSeed)<=0xffffffff?Number(requestedSeed):shuffleSeed()
+let game=new Match(pack,setup(openingSeed,undefined,'A')), modes:Modes={A:'human',B:'standard'}
 let perspective='A', hidden=false, cardIndex:number|null=0, tile:number|null=null
 let selected:number|null=null
 let replay:number|null=null, running=false, speed=1, original:Match|undefined
@@ -39,7 +51,9 @@ const piece=(id?:string)=>v.pieces.find(p=>p.id===id)
 const here=(n:number|null)=>v.pieces.find(p=>p.cell===n)
 const title=(seat:string)=>names[v.players[seat].deck]
 const roundName=()=>game.branch?'Unranked branch':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
-const actionBtn=(a:Action,label=a.label,style='',title=label)=>`<button title="${esc(title)}" data-action="${a.id}" data-kind="${a.kind}" class="${style}">${esc(label)}</button>`
+const actionBtn=(a:Action,label=a.label,style='',key='')=>
+ orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0,
+  !!v.pieces.find(p=>p.id===v.activation?.piece)?.facing)
 const button=(key:string,label:string,style='')=>`<button class="${style}" data-do="${key}">${label}</button>`
 const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
 $('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
@@ -250,6 +264,7 @@ function drillView(p:Practice){
  map.render(v,focus,options,[],false)
 }
 function draw(implicit=false){
+ hideOrderTip()
  if(practice)drillView(practice)
  else{
   delete $('game').dataset.lesson
@@ -263,21 +278,29 @@ function draw(implicit=false){
  $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
  mixer.follow(v.round,hidden)
  soundUI()
- if(practice)return
+ const facingUnit=!!v.pieces.find(p=>p.id===v.activation?.piece)?.facing
+ if(practice){
+  turnFlow(v,{modes,hidden,practice:true,replay:viewing})
+  return
+ }
  const my=viewing?v.players[v.decision]:v.players[v.self]??v.players[v.decision],active=canPlay()
  const legal=active?v.legal:[]
  ready=legal.filter(a=>a.kind==='activate')
  if(ready.length&&!ready.some(a=>a.cell===tile))tile=ready[0].cell!
- const chosen=cardIndex!==null?pack.cards[v.hand[cardIndex]]:undefined
+ const chosen=cardIndex!==null&&!legal.some(a=>a.kind==='face')?pack.cards[v.hand[cardIndex]]:undefined
  start=chosen?undefined:ready.find(a=>a.cell===tile)
  preview=start?game.previewUnit(start):undefined
  const actor=piece(v.pending?.target??v.activation?.piece)??piece(start?.piece)
+ if(legal.some(a=>a.kind==='face')){selected=null;cardIndex=null}
  const other=here(selected)
  const subject=other??(chosen?undefined:actor)
  const card=subject?pack.cards[subject.card]:chosen
  const pass=legal.find(a=>a.kind==='pass')
  const playable=new Set(legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
  const unit=preview?.activation??v.activation
+ turnFlow(v,{modes,hidden,practice:false,replay:viewing,previewAP:preview?.activation?.ap,
+  facing:facingUnit,card:!!chosen,playable:!!chosen&&playable.has(chosen.id),
+  last:v.revision?game.events(v.revision,v.revision-1):[],game})
  const orders=preview?.legal??legal
  const allTargets=orders.filter(a=>a.cell!==undefined&&(
    chosen&&(a.kind==='deploy'||a.kind==='tactic')&&a.card===chosen.id||
@@ -329,9 +352,12 @@ function draw(implicit=false){
    if(aimed.length){
     const splash=aimed.filter(a=>a.secondary)
     buttons=aimed.filter(a=>!a.secondary).map(targetOrder).join('')
-    if(splash.length)buttons+=(splash.length===1?targetOrder(splash[0]):button('splash','Attack · choose splash','primary'))
+    if(splash.length)buttons+=(splash.length===1?targetOrder(splash[0]):actionBtn(splash[0],'Choose splash','primary','splash'))
     prompt=chosen?'Play '+chosen.name+' · '+chosen.cost+' CP':'From '+pos(actor!.cell)+' · '+unit!.ap+' AP left'
-    heading=aimed.some(a=>a.kind==='attack')?'Before reactions':'Target orders'
+    const attack=aimed.find(a=>a.kind==='attack')
+    const angle=attack&&hitAngle(attack,v.pieces)
+    if(angle)prompt=angle+' · '+attack!.damage+' damage before defense'
+    heading=attack?'Before reactions':'Target orders'
     caption=enemy?'Enemy':'Ally'
    }else{
     const next=v.pending?'Return to defense':v.activation?'Finish '+pos(actor!.cell)+' first':ready.length?'Back to '+pos(tile!):playable.size?'Play a card':'Pass to continue'
@@ -372,13 +398,27 @@ function draw(implicit=false){
    const mark=attack&&ability?.label==='Mark'
    const choices=[move&&'Move to › tiles',attack&&(mark?'Attack or mark':'Attack ◎ targets'),ability&&!mark&&assist]
    prompt=choices.filter(Boolean).join(' · ')
-   const actions=orders.filter(a=>a.kind==='guard'||(a.kind==='finish'&&!start)||(a.kind==='ability'&&a.cell===focus))
-   if(aid)buttons=support.length===1?actionBtn(support[0],aid):button('support',esc(aid)+'…')
+   const specialist=card!.effect==='brace'
+   const range=card!.rng+Number(actor!.module==='homing')
+   // With no AP left to shoot, Brace duplicates Guard or does nothing.
+   // Keep v1 legal orders intact for old recordings and external controllers.
+   const canBrace=specialist&&unit.ap>=2&&!unit.attacked
+   const actions=orders.filter(a=>a.kind==='guard'||(a.kind==='finish'&&!start)||
+    (a.kind==='ability'&&a.cell===focus&&(!specialist||canBrace)))
+   if(aid)buttons=support.length===1?actionBtn(support[0],aid):actionBtn(support[0],aid+'…','','support')
    if(!targets.length){
     prompt=actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?(actions.length>1?'finish early':'Finish this unit’s turn'):a.label).join(' or ')
     if(!prompt)prompt='No orders here · Switch units or pass'
    }
-   buttons+=actions.map(a=>actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')).join('')
+   const brace=canBrace&&actions.some(a=>a.kind==='ability')
+   if(brace)prompt=actor!.guard?'Guard active · Brace adds +1 range':'1 AP each · Brace adds +1 range to Guard'
+   else if(unit.braced)prompt='Guard active · Range '+(range+1)+(attack?' · Attack ◎':' · No shot')
+   else if(specialist&&actor!.guard)prompt='Guard active · '+prompt
+   buttons+=actions.map(a=>{
+    if(specialist&&(a.kind==='guard'||a.kind==='ability'))
+     return defenseButton(a,range,!!actor!.guard,a.kind==='ability'||!targets.length&&!brace)
+    return actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')
+   }).join('')
   }else{
    const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':'pass to continue'
    prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a ★ target':'Deploy '+chosen.name+' on a + tile'):
@@ -389,19 +429,26 @@ function draw(implicit=false){
   if(pass){
    const only=legal.length===1
    const end=v.passes>0
-   const consequence=end?'Score held sites and end the round':'If your opponent passes too, held sites score'
-   if(only)prompt=end?'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
+    if(only)prompt=end?'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
    if(!end&&!only)heading=ready.length?ready.length+' ready · '+(playable.size?'Cards available':'No card plays'):'Play a card'
    if(only&&!end)heading='Two passes score'
-   buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'',consequence)
+   buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'')
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
+ const faces=legal.filter(a=>a.kind==='face')
+ if(faces.length){
+  heading='Face · Free'
+  caption='Turn unit'
+  unitLabel=pack.cards[actor!.card].name
+  prompt='Front −1 · Sides +1 · Rear +2'
+  buttons=faces.map(a=>actionBtn(a,a.facing!,a.facing===actor?.facing?'primary':'')).join('')
+ }
  const back=!!(other||chosen)&&(!!unit||!!ready.length||!!v.pending)
  if(active&&(back||ready.length>1)){
   const label=back?(v.pending?'Back to defense':'Back to unit'):'Next unit'
   cycleButton=`<button data-do="next-unit" title="${label} (N) · Previous (Q)" aria-label="${label}" aria-keyshortcuts="N E"><b>${label}</b>${icon(back?'left':'next')}</button>`
  }
- const ap=unitLabel?'<strong>'+unit!.ap+' AP</strong>':''
+ const ap=unitLabel&&!faces.length?'<strong>'+unit!.ap+' AP</strong>':''
  if(other||chosen&&unit)unitLabel=card!.name+(other?' · '+pos(other.cell):'')
  const details=card&&!hidden&&(!game.result||viewing)?tool('inspect','info','Details',true):''
  const ticker=$('ticker')
@@ -425,6 +472,7 @@ function seek(n:number){
 function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=false){
  mixer.stopEffects()
  original=parent
+ pack=matchPack(m.exportPrivate().rules)
  game=m;modes=controllers;hidden=shield&&hotseat()&&!game.result;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
  if(canPlay()&&!game.length)cardIndex=0
@@ -432,8 +480,9 @@ function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=fal
  close();draw()
 }
 function resume(){
- const saved=autosave.read(pack)
+ const saved=autosave.read()
  if(saved){
+  pack=matchPack(saved.game.exportPrivate().rules)
   game=saved.game;modes=saved.modes;original=saved.original
   hidden=hotseat()&&!game.result
   nextView()
@@ -450,6 +499,7 @@ function resume(){
    }
   }
  }
+ if(!saved&&!autosave.problem)autosave.write({game,modes})
  const pending=lastDrill()
  if(pending&&!hidden){practice=pending.p;review=pending.review}
  else if(hidden)rememberDrill()
@@ -523,7 +573,7 @@ function menu(){
  const revision=document.querySelector<HTMLMetaElement>('meta[name="command-revision"]')?.content
  const web=revision?`<small>Web build ${esc(revision.slice(0,7))}</small>`:''
  const status=autosave.problem?'Autosave off':autosave.saved?'Saved in this browser · Round '+pad(game.view().round):'Autosave on'
- const info=saveWarning()||'Refresh to resume. Use the shelf to keep more than one match.'
+ const info=saveWarning()||(autosave.saved?'Refresh to resume. Use the shelf to keep more than one match.':'Your first order starts a new save. Refreshing before then will shuffle again.')
  const requirements=autosave.requirements()
  const settings=game.exportPrivate().setup
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
@@ -532,8 +582,11 @@ function menu(){
  ${mixerPanel()}
  <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('shelf',icon('save')+' Save shelf')}</div>
  ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{response:names.response,security:names.security},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
- <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" required min="0" max="4294967295" value="${hotseat()&&live()?Math.floor(Math.random()*100000):settings.seed}"></label>${button('random','Shuffle')}
+ <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" min="0" max="4294967295" placeholder="Random" title="Leave blank for a fresh shuffle"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
+ <p>Leave the seed blank to shuffle each game. ${hotseat()&&live()?'':'Current seed '+settings.seed+'.'}</p>
+ <div class="menurow"><b>Armor</b>${select('armor',{standard:'Standard',facing:'Directional · Test'},pack.rules.facing?'facing':'standard')}</div>
+ <p>Directional armor lets units turn for free after acting. Front −1 damage, sides +1, rear +2. Diagonals count as sides.</p>
  <button type="submit" class="primary">Start new match</button>
  <p>For pass-and-play, choose two human seats. Reloading hides the hand.</p></form>
  <section class="files">${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
@@ -554,7 +607,7 @@ function menu(){
  f.onsubmit=e=>{
   e.preventDefault()
   const d=new FormData(f)
-  const match=new Match(pack,setup(Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
+  const match=new Match(d.get('armor')==='facing'?directionalPack(standardPack):standardPack,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
   confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
  $('open').onchange=async e=>{
@@ -562,7 +615,8 @@ function menu(){
   if(!file)return
   try{
    if(file.size>2_000_000)throw Error('Recording exceeds 2 MB')
-   const m=Match.load(pack,JSON.parse(await file.text()))
+   const tape=JSON.parse(await file.text())
+   const m=Match.load(matchPack(tape?.rules),tape)
    if(!f.isConnected)return
    const controllers=settingsFor(new FormData(f))
    confirmChange('Open recording',()=>{
@@ -596,7 +650,7 @@ document.addEventListener('click',e=>{
    case 'hint':dialog(p.lesson.title,`<div class="choices"><p>${esc(p.lesson.hint)}</p>${button('close','Got it','primary')}</div>`);return
    case 'watch-source':review=15;draw();return
    case 'advance-source':review=review===p.original.length?15:review!+1;draw();return
-   case 'aim-lesson':dialog('Choose a tile',`<section class="choices">${options.map(a=>`<button data-drill-action="${a.id}">${pos(a.cell!)}</button>`).join('')}</section>`);return
+   case 'aim-lesson':dialog('Choose a tile',`<section class="choices">${options.map(a=>orderButton(a,v.pieces,pos(a.cell!),'','',true)).join('')}</section>`);return
    case 'log':dialog('Practice log',`<section class="events">${(review===null?p.match.events():p.original.events(review)).reverse().map(e=>`<p>${esc(e.text)}</p>`).join('')}</section>`);return
   }
  }
@@ -633,13 +687,13 @@ document.addEventListener('click',e=>{
   case 'close':close();break
   case 'log':dialog('Battle log',`<section class="events"><small>${roundName()} · Decision ${v.revision}</small>
    ${game.events(replay??game.length).map(e=>`<p><small>${esc(e.kind)}</small> ${esc(e.text)}</p>`).reverse().join('')||'<p>Awaiting first deployment.</p>'}</section>`);break
-  case 'random':($('seed') as HTMLInputElement).value=String(Math.floor(Math.random()*1000000));break
-  case 'rematch':restart(new Match(pack,game.exportPrivate().setup),modes);break
+  case 'random':($('seed') as HTMLInputElement).value=String(shuffleSeed(game.seed));break
+  case 'rematch':restart(new Match(pack,{...game.exportPrivate().setup,seed:shuffleSeed(game.seed)}),modes);break
   case 'export':download();break
   case 'recover':download(true);break
   case 'clear-save':confirmChange('Clear local save',()=>{
    if(!autosave.clear()){menu();return}
-   restart(new Match(pack,setup(275)),{A:'human',B:'standard'},undefined,false)
+   restart(new Match(pack,setup(shuffleSeed(game.seed),undefined,'A')),{A:'human',B:'standard'},undefined,false)
    notify('Local save cleared')
   },true);break
   case 'compare':if(original){

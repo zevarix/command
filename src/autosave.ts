@@ -1,4 +1,6 @@
 import { Match, type Snapshot } from './replay'
+import { standardPack } from './pack'
+import { directionalPack } from './facing'
 import type { Pack } from './types'
 
 export type Mode='human'|'easy'|'standard'
@@ -12,6 +14,20 @@ export const saveKey='command.stargazer.autosave'
 const focusKey=saveKey+'.focus'
 export const maxSize=4_100_000
 const validMode=(m:unknown)=>m==='human'||m==='easy'||m==='standard'
+
+const directional=directionalPack(standardPack)
+const key=(p:Pack)=>p.rules.id+'@'+p.rules.version
+// A recording may select installed rules, never supply rules of its own.
+// Match.restore separately validates pack, map, content and every recorded order.
+export function matchPack(rulesKey:string):Pack{
+ if(rulesKey===key(standardPack))return standardPack
+ if(rulesKey===key(directional))return directional
+ throw Error('Incompatible recording. Open with the matching rules version.')
+}
+
+// Before deployment, both variants can have the same board hash. Retain the
+// original focus key for classic games and isolate the variant's tab state.
+const focusTip=({hash,tape}:Snapshot)=>tape.rules===key(standardPack)?hash:tape.rules+':'+hash
 
 export function restore(pack:Pack,data:Save):Session{
  if(data?.format!=='command.autosave/1'||!validMode(data.modes?.A)||!validMode(data.modes?.B)||
@@ -37,15 +53,16 @@ export class Autosave {
  problem:'unavailable'|'incompatible'|'changed'|'write'|null=null
  constructor(storage:()=>Slot=()=>window.localStorage){this.#storage=storage}
  get saved(){return this.#last!==null}
- read(pack:Pack){
+ read(pack:Pack=standardPack){
   try{this.#last=this.#storage().getItem(saveKey)}
   catch{this.problem='unavailable';return}
   if(this.#last===null)return
   try{
    if(this.#last.length>maxSize)throw Error('Save too large')
    const data:Save=JSON.parse(this.#last)
-   const session=restore(pack,data)
-   this.#tip=data.position.hash
+   const rules=pack===standardPack?matchPack(data.position.tape.rules):pack
+   const session=restore(rules,data)
+   this.#tip=focusTip(data.position)
    return session
   }catch{this.problem='incompatible'}
  }
@@ -66,7 +83,7 @@ export class Autosave {
    if(!this.check())return
    this.#storage().setItem(saveKey,raw)
    this.#last=raw
-   this.#tip=save.position.hash
+   this.#tip=focusTip(save.position)
    this.problem=null
   }catch{this.problem='write'}
  }
