@@ -17,6 +17,7 @@ const panel=$('panel') as HTMLDialogElement
 const map=table(pick)
 let game=new Match(pack,setup(275)), modes:Modes={A:'human',B:'standard'}
 let perspective='A', hidden=false, cardIndex:number|null=0, tile:number|null=null
+let selected:number|null=null
 let replay:number|null=null, running=false, speed=1, original:Match|undefined
 let timer:number|undefined,sound=false, audio:AudioContext|undefined
 let v:Observation, options:Action[]=[], ready:Action[]=[], preview:Observation|undefined, start:Action|undefined
@@ -59,7 +60,7 @@ function schedule(){
  if(hidden||panel.open||document.hidden)return
  if(replay!==null&&running){
   if(replay>=game.length){running=false;return}
-  timer=window.setTimeout(()=>{if(replay!==null){replay++;if(replay===game.length)running=false;draw()}},850/speed)
+  timer=window.setTimeout(()=>{if(replay!==null){selected=null;replay++;if(replay===game.length)running=false;draw()}},850/speed)
  }else if(live()&&!canPlay()){
   timer=window.setTimeout(()=>{
    if(panel.open||hidden||!live())return
@@ -82,50 +83,54 @@ function play(a:Action){
  if(implicit)game.playUnit(start!,a)
  else game.play({seat:game.decision,revision:game.length,action:a.id})
  soundEffect(a.kind==='attack')
- tile=null;cardIndex=null
+ tile=null;cardIndex=null;selected=null
  nextView();draw(implicit)
 }
 // Selection is local. Until an order is issued the recording, seat and resources stay untouched.
-function focusUnit(cell:number){
- if(!canPlay()||!ready.some(a=>a.cell===cell))return
- tile=cell;cardIndex=null;draw()
+function returnToUnit(){
+ selected=null;cardIndex=null;draw()
 }
 function cycle(direction:number){
+ if(selected!==null||cardIndex!==null){returnToUnit();return}
  if(!ready.length||!canPlay())return
  const i=ready.findIndex(a=>a.cell===tile)
- const next=i<0?0:cardIndex!==null?i:(i+direction+ready.length)%ready.length
- focusUnit(ready[next].cell!)
+ tile=ready[(i+direction+ready.length)%ready.length].cell!
+ draw()
 }
 function pick(cell:number){
  if(hidden||game.result&&replay===null)return
  const matches=options.filter(a=>a.cell===cell)
- const switchable=ready.some(a=>a.cell===cell)
+ // A miniature is always a selection. Only empty destinations and explicit
+ // orders can commit a play. Preserve the acting piece while examining a target.
+ if(here(cell)){
+  if(replay!==null)running=false
+  if(cardIndex!==null&&matches.some(a=>a.kind==='tactic')){
+   selected=cell
+  }else{
+   cardIndex=null
+   const actor=piece(v.pending?.target??v.activation?.piece)
+   if(ready.some(a=>a.cell===cell)){tile=cell;selected=null}
+   else selected=actor?.cell===cell?null:cell
+  }
+  draw();return
+ }
  if(matches.length&&canPlay()){
-  // A friendly piece may be both a support target and a unit we can command.
-  // Never spend AP on that ambiguous click.
-  const alternate=switchable&&!!start
-  if(!alternate&&matches.length===1&&matches[0].kind!=='attack'&&!(matches[0].kind==='ability'&&here(cell))){play(matches[0]);return}
-  const combat=matches.some(a=>a.kind==='attack')
-  dialog('Target '+pos(cell),`<section class="choices">${alternate?`<button data-do="focus-unit" data-cell-id="${cell}" class="primary">Select ${esc(pack.cards[here(cell)!.card].name)}</button>`:''}${matches.map(a=>{
-    const victim=piece(a.secondary)
-    return actionBtn(a,a.label+(a.damage?' · '+a.damage+' damage':'')+(victim?' + 1 to '+pack.cards[victim.card].name+' '+pos(victim.cell):''),alternate?'':'primary')
-  }).join('')}${combat?'<p>Damage shown before any opposing reaction.</p>':alternate?'<p>Switch units for free or spend 1 AP on this ally.</p>':''}</section>`);return
+  if(matches.length===1){play(matches[0]);return}
+  dialog('Orders for '+pos(cell),`<section class="choices">${matches.map(a=>actionBtn(a)).join('')}</section>`);return
  }
- if(switchable){focusUnit(cell);return}
- const target=here(cell)
- if(target&&(ready.length||v.activation||v.pending||!canPlay())){
-  inspect(target.card,target,target.id===v.activation?.piece)
-  return
- }
- if(v.activation||v.pending||!canPlay()||start)return
- if(ready.length){cardIndex=null;draw();return}
- tile=target?cell:null;cardIndex=null;draw()
+ if(selected!==null||cardIndex!==null)returnToUnit()
 }
 function selectCard(i:number){
- if(!v.hand[i]||hidden||game.result&&replay===null)return
- if(!canPlay()||v.activation||v.pending||cardIndex===i){inspect(v.hand[i]);return}
- if(!ready.length)tile=null
- cardIndex=i;draw()
+ if(!v.hand[i]||hidden||game.result&&replay===null||replay!==null)return
+ selected=null;cardIndex=i;draw()
+}
+function targetOrder(a:Action){
+ const victim=piece(a.secondary)
+ const label=a.kind==='attack'?'Attack · '+a.damage+' damage':a.label
+ return actionBtn(a,label+(victim?' + 1 to '+pack.cards[victim.card].name+' '+pos(victim.cell):''),'primary')
+}
+function targetChoices(actions:Action[]){
+ dialog('Choose a target',`<section class="choices">${actions.map(a=>a.secondary?targetOrder(a):actionBtn(a,a.label+' '+pos(a.cell!))).join('')}</section>`)
 }
 function seatHUD(id:string){
  const p=v.players[id],idx=modes[id]==='human'?(hotseat()?'Player '+id:'You'):modes[id]==='easy'?'AI · Cadet':'AI · Tactical'
@@ -144,20 +149,25 @@ function draw(implicit=false){
  const chosen=cardIndex!==null?pack.cards[v.hand[cardIndex]]:undefined
  start=chosen?undefined:ready.find(a=>a.cell===tile)
  preview=start?game.previewUnit(start):undefined
- const subject=piece(v.pending?.target??v.activation?.piece)??(chosen?undefined:here(tile))
+ const actor=piece(v.pending?.target??v.activation?.piece)??piece(start?.piece)
+ const other=here(selected)
+ const subject=other??(chosen?undefined:actor)
  const card=subject?pack.cards[subject.card]:chosen
  const pass=legal.find(a=>a.kind==='pass')
  const playable=new Set(legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
  const unit=preview?.activation??v.activation
  const orders=preview?.legal??legal
- const targets=orders.filter(a=>a.cell!==undefined&&(
+ const allTargets=orders.filter(a=>a.cell!==undefined&&(
    chosen&&(a.kind==='deploy'||a.kind==='tactic')&&a.card===chosen.id||
-   unit&&!v.pending&&['attack','move','ability'].includes(a.kind)&&a.cell!==subject?.cell))
+   unit&&!v.pending&&!chosen&&['attack','move','ability'].includes(a.kind)&&a.cell!==actor?.cell))
+ // Hide movement from a different piece while a target is selected.
+ const targets=other?allTargets.filter(a=>here(a.cell!)!==undefined):allTargets
+ const aimed=targets.filter(a=>a.cell===selected)
  options=targets
  const focus=subject?.cell??null
  const log=game.events(replay??game.length)
  const msg=log.at(-1)?.text
- const caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
+ let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
  $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
  $('game').dataset.revision=String(v.revision)
  $('game').dataset.round=String(v.round)
@@ -178,7 +188,7 @@ function draw(implicit=false){
  const hand=$('hand'),scroll=hand.scrollLeft
  hand.innerHTML=v.hand.map((id,i)=>{
   const c=pack.cards[id]
-  const status=active&&v.activation&&!v.pending?'Inspect':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
+  const status=active&&v.activation&&!v.pending?'In hand':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
   return `<button data-hand="${i}" data-playable="${playable.has(id)}" aria-label="${esc(c.name)} · ${c.cost} CP · ${status}" aria-pressed="${cardIndex===i}" class="handcard ${c.faction} ${c.cost>my.cp?'costly':''}" style="--offset:${i-(v.hand.length-1)/2}">
    <img src="${art(c.art)}" alt=""><em class="price">${c.cost}</em><div class="cardtitle"><small>${mark(c.faction)}${status}</small><b>${esc(c.name)}</b></div></button>`
  }).join('')||`<small>${hidden?'':'No cards in view'}</small>`
@@ -195,6 +205,28 @@ function draw(implicit=false){
   $('scrub').onpointerdown=()=>{running=false;clearTimeout(timer)}
   $('scrub').onchange=e=>seek(+(e.target as HTMLInputElement).value)
   $('scrub').onpointerup=()=>{if(replay!==null)seek(+($('scrub') as HTMLInputElement).value)}
+ }else if(active&&(other||chosen&&unit)){
+  if(other){
+   const enemy=other.owner!==v.self
+   if(aimed.length){
+    const splash=aimed.filter(a=>a.secondary)
+    buttons=aimed.filter(a=>!a.secondary).map(targetOrder).join('')
+    if(splash.length)buttons+=(splash.length===1?targetOrder(splash[0]):button('splash','Attack · choose splash','primary'))
+    prompt=chosen?'Play '+chosen.name+' · '+chosen.cost+' CP':'From '+pos(actor!.cell)+' · '+unit!.ap+' AP left'
+    heading=aimed.some(a=>a.kind==='attack')?'Before reactions':'Target orders'
+    caption=enemy?'Enemy':'Ally'
+   }else{
+    const next=v.pending?'Return to defense':v.activation?'Finish '+pos(actor!.cell)+' first':ready.length?'Back to '+pos(tile!):playable.size?'Play a card':'Pass to continue'
+    const state=enemy?actor?'Out of reach':'Enemy unit':other.ready?'Ready':'Ready next round'
+    prompt=state+' · '+next
+    if(pass)buttons=actionBtn(pass,v.passes?'End round':'Pass',legal.length===1?'primary':'')
+    caption=enemy?'Enemy':'Ally'
+    heading='No unit orders'
+   }
+  }else{
+   prompt=v.pending?'Return to defense':'Finish '+pos(actor!.cell)+' first'
+   heading='Card in hand'
+  }
  }else if(active&&v.pending){
   prompt=pack.cards[piece(v.pending.attacker)!.card].name+' → '+card!.name+' · '+v.pending.damage+' damage'
   // Two adjacent passive protectors consume the same seat reaction and carry
@@ -207,39 +239,47 @@ function draw(implicit=false){
    const move=targets.some(a=>a.kind==='move')
    const attack=targets.some(a=>a.kind==='attack')
    const ability=targets.find(a=>a.kind==='ability')
-   const guard=orders.some(a=>a.kind==='guard')
-   const assist=ability?.label.startsWith('Create ')?'Build on green · 1 CP':ability?.label+' on green'
+   const support=targets.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self)
+   const aid=support.length?support[0].label+(support.length===1?' '+pos(support[0].cell!):''):''
+   const assist=aid?'Use '+aid:ability?.label.startsWith('Create ')?'Build on green · 1 CP':'Mark on green'
    const mark=attack&&ability?.label==='Mark'
    const choices=[move&&'Move to a blue tile',attack&&(mark?'Attack or mark':'Attack red targets'),ability&&!mark&&assist]
    prompt=choices.filter(Boolean).join(' · ')
    const actions=orders.filter(a=>a.kind==='guard'||(a.kind==='finish'&&!start)||(a.kind==='ability'&&a.cell===focus))
-   if(!targets.length)prompt=!actions.length?'No orders here · Switch units or pass':actions.length===1&&!guard?(actions[0].kind==='finish'?'Finish this unit’s turn':actions[0].label):
-    actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?'finish early':a.label).join(' or ')
-   buttons=actions.map(a=>actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')).join('')
+   if(aid)buttons=support.length===1?actionBtn(support[0],aid):button('support',esc(aid)+'…')
+   if(!targets.length){
+    prompt=actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?(actions.length>1?'finish early':'Finish this unit’s turn'):a.label).join(' or ')
+    if(!prompt)prompt='No orders here · Switch units or pass'
+   }
+   buttons+=actions.map(a=>actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')).join('')
   }else{
-   const other=ready.length?'return to your unit':playable.size?'choose a playable card':'pass to continue'
+   const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':'pass to continue'
    prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a green target':'Deploy '+chosen.name+' on a + tile'):
-    chosen.cost>my.cp?'Need '+(chosen.cost-my.cp)+' more CP · '+other:chosen.effect==='cover'?'Reaction only · '+other:'No target · '+other:
-    (subject?(subject.owner===v.self?'Ready next round':'Enemy '+card!.name)+' · ':'')+'Choose a card to play'
-   if(card)buttons+=tool('inspect','info','Inspect card')
-  }
-  if(ready.length>1||chosen&&ready.length){
-   const label=chosen?'Back to unit':'Next unit'
-   cycleButton=`<button data-do="next-unit" title="${label} (N) · Previous (Q)" aria-label="${label}" aria-keyshortcuts="N E"><b>${label}</b>${icon('next')}</button>`
+    chosen.cost>my.cp?'Need '+(chosen.cost-my.cp)+' more CP · '+nextCard:chosen.effect==='cover'?'Reaction only · '+nextCard:'No target · '+nextCard:
+    'Choose a card to play'
+
   }
   if(pass){
    const only=legal.length===1
    const end=v.passes>0
    const consequence=end?'Score held sites and end the round':'If your opponent passes too, held sites score'
    if(only)prompt=end?'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
-   if(!end&&!only)heading=ready.length?ready.length+' ready · '+(playable.size?v.hand.filter(id=>playable.has(id)).length+' playable cards':'No card plays'):'Play a card'
+   if(!end&&!only)heading=ready.length?ready.length+' ready · '+(playable.size?'Cards available':'No card plays'):'Play a card'
    if(only&&!end)heading='Two passes score'
    buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'',consequence)
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
+ const back=!!(other||chosen)&&(!!unit||!!ready.length)
+ if(active&&(back||ready.length>1)){
+  const label=back?'Back to unit':'Next unit'
+  cycleButton=`<button data-do="next-unit" title="${label} (N) · Previous (Q)" aria-label="${label}" aria-keyshortcuts="N E"><b>${label}</b>${icon(back?'left':'next')}</button>`
+ }
+ const ap=unitLabel?'<strong>'+unit!.ap+' AP</strong>':''
+ if(other||chosen&&unit)unitLabel=card!.name+(other?' · '+pos(other.cell):'')
+ const details=card&&!hidden&&(!game.result||viewing)?tool('inspect','info','Details',true):''
  const ticker=$('ticker')
- ticker.classList.toggle('steering',!!(unitLabel||cycleButton))
- ticker.innerHTML=`<small class="${v.decision}">${caption}${unitLabel?'<strong>'+unit!.ap+' AP</strong>':''}</small><div>${unitLabel?'<b>'+esc(unitLabel)+'</b>':''}<span>${esc(prompt)}</span></div>${cycleButton}`
+ ticker.classList.toggle('steering',!!(unitLabel||cycleButton||details))
+ ticker.innerHTML=`<small class="${v.decision}">${caption}${ap}</small><div>${unitLabel?'<b>'+esc(unitLabel)+'</b>':''}<span>${esc(prompt)}</span></div>${details}${cycleButton}`
  const orderMarkup=`<small>${heading}</small><div>${buttons}</div>`
  if(!viewing||$('orders').dataset.markup!==orderMarkup)$('orders').innerHTML=orderMarkup
  $('orders').dataset.markup=orderMarkup
@@ -251,11 +291,11 @@ function draw(implicit=false){
  map.render(v,focus,targets,ready,implicit);schedule()
 }
 function seek(n:number){
- running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;draw()
+ running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;selected=null;draw()
 }
 function restart(m:Match,controllers:Modes,branch=false){
  if(!branch)original=undefined
- game=m;modes=controllers;hidden=false;perspective='A';replay=null;running=false;tile=null;cardIndex=null
+ game=m;modes=controllers;hidden=false;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
  if(canPlay()&&!game.length)cardIndex=0
  close();draw()
@@ -321,10 +361,11 @@ document.addEventListener('click',e=>{
   case 'next-unit':{
    const keyboard=el.matches(':focus-visible')
    cycle(1)
-   if(keyboard)($('ticker').querySelector('button')??$('projection').querySelector<HTMLButtonElement>('.active'))?.focus()
+   if(keyboard)($('ticker').querySelector<HTMLButtonElement>('[data-do=next-unit]')??$('projection').querySelector<HTMLButtonElement>('.active'))?.focus()
    break
   }
-  case 'focus-unit':close();focusUnit(Number(el.dataset.cellId));break
+  case 'support':targetChoices(options.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self));break
+  case 'splash':targetChoices(options.filter(a=>a.secondary&&a.cell===selected));break
   case 'menu':menu();break
   case 'sound':{
    sound=!sound;soundEffect(false)
@@ -333,7 +374,12 @@ document.addEventListener('click',e=>{
    el.innerHTML=icon(sound?'sound':'mute')+'<span>'+label+'</span>'
    break
   }
-  case 'inspect':if(cardIndex!==null)inspect(v.hand[cardIndex]);else if(here(tile))inspect(here(tile)!.card,here(tile));break
+  case 'inspect':{
+   const p=here(selected)??(cardIndex===null?piece(v.pending?.target??v.activation?.piece??start?.piece):undefined)
+   if(p)inspect(p.card,p,p.id===v.activation?.piece)
+   else if(cardIndex!==null)inspect(v.hand[cardIndex])
+   break
+  }
   case 'close':close();break
   case 'log':dialog('Battle log',`<section class="events"><small>${roundName()} · Decision ${v.revision}</small>
    ${game.events(replay??game.length).map(e=>`<p><small>${esc(e.kind)}</small> ${esc(e.text)}</p>`).reverse().join('')||'<p>Awaiting first deployment.</p>'}</section>`);break
@@ -366,8 +412,8 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();running=!running;draw()}
   return
  }
- if(e.key==='Escape'){if(!ready.length)tile=null;cardIndex=null;draw()}
- if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.repeat&&['n','e','q'].includes(e.key.toLowerCase())&&ready.length){
+ if(e.key==='Escape')returnToUnit()
+ if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.repeat&&['n','e','q'].includes(e.key.toLowerCase())&&(ready.length||v.activation)){
   e.preventDefault()
   const onMap=(e.target as HTMLElement).classList.contains('tile')
   cycle(e.shiftKey||e.key.toLowerCase()==='q'?-1:1)

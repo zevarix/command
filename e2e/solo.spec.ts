@@ -42,6 +42,7 @@ test('offline production file · tactical human controls against built-in AI thr
  await expect(page.locator('[data-cell="3"]')).toHaveAttribute('data-owner','A')
  let prior=-1,moves=0,hits=0,deploys=1
  const firstOrders:{revision:number;cell:number;kind:string}[]=[]
+ const attacks:{revision:number;target:number}[]=[]
  for(let i=0;i<300;i++){
   await page.waitForFunction(n=>{
    const node=document.getElementById('game')!
@@ -86,7 +87,12 @@ test('offline production file · tactical human controls against built-in AI thr
   if(attack){
    await tap(page,attack.n)
    await expect(page.locator('#game')).toHaveAttribute('data-revision',String(prior))
-   await page.locator('dialog[open] [data-kind=attack]').first().click({timeout:3000})
+   await expect(page.locator('dialog[open]')).toHaveCount(0)
+   await expect(page.locator('.tile.active')).toHaveAttribute('data-cell',String(attack.n))
+   await expect(page.locator('#orders')).toContainText(/\d+ damage/i)
+   await page.locator('#orders [data-kind=attack]').first().click({timeout:3000})
+   await expect(page.locator('dialog[open]')).toHaveCount(0)
+   attacks.push({revision:prior+Number(s.phase==='turn'),target:attack.n})
    record('attack')
    hits++;continue
   }
@@ -120,6 +126,11 @@ test('offline production file · tactical human controls against built-in AI thr
   expect([activation.command.seat,order.command.seat]).toEqual(['A','A'])
   expect(activation.events[0]).toMatchObject({kind:'activate',cell})
   expect(order.events[0].kind).toBe(kind)
+ }
+ for(const {revision,target} of attacks){
+  const step=tape.steps[revision]
+  expect(step.command.seat).toBe('A')
+  expect(step.events[0]).toMatchObject({kind:'attack',cell:target})
  }
  expect(hits).toBeGreaterThan(0);expect(moves).toBeGreaterThan(0);expect(deploys).toBeGreaterThan(1)
  const v=game.view()

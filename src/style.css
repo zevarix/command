@@ -453,3 +453,39 @@ dialog:has(.read){width:410px}
  #ticker.steering span{font-size:11px}
  #ticker.steering>div>b{font-size:15px}
 }
+
+/* Inspecting the selected card is a separate, deliberate command. */
+#ticker [data-do=inspect]{background:transparent;border-color:#375266}
+#ticker [data-do=inspect]:hover{background:#173248}
+#ticker [data-do=inspect] span{color:#c5dcec;font-weight:700}
+#orders:has([data-kind=attack]) button.primary{min-width:0;font:700 15px/1.15 Barlow,sans-serif;letter-spacing:0;text-transform:none;padding:8px 11px}
+#orders [data-kind=attack].primary{background:linear-gradient(110deg,#ffdcc2,#ffa88c);color:#260d08;border-color:#ffd6ba}
+#game[data-phase=turn] #orders [data-kind=ability].primary{min-width:0;padding:8px 12px;font-size:15px}
+#game[data-phase=turn] #orders [data-kind=tactic]{font-size:15px}
+@media(min-height:611px) and (min-width:761px) and (max-width:1100px){
+ #orders>small{letter-spacing:0;font-size:10px}
+ #game[data-phase=turn] #orders>div:has(button:nth-child(3)) button,
+ #game[data-phase=activation] #orders>div:has(button:nth-child(3)) button{min-height:30px;font-size:13px;padding:5px 7px}
+ #game[data-phase=turn] #orders>div:has(button:nth-child(3)){margin-top:5px}
+ #orders:has([data-kind=attack]) button.primary{font-size:14px;padding:6px}
+}
+@media(max-width:760px),(max-height:610px){
+ #ticker [data-do=inspect] svg{display:none}
+ #ticker.steering{gap:5px}
+ #ticker.steering [data-do=inspect] span{font-size:12px}
+ #ticker [data-do=next-unit]:has(b){white-space:normal;max-width:66px}
+ #ticker [data-do=next-unit] svg{display:none}
+ #game[data-phase=turn] #orders:has([data-kind=attack]) button.primary{padding:5px;font-size:13px}
+ #game[data-phase=turn] #orders:has([data-kind=attack]) button[data-kind=attack]:not(:only-child){max-width:128px}
+ #game[data-phase=turn] #orders [data-kind=tactic].primary{font-size:14px;padding-inline:6px}
+}
+@media(max-height:610px) and (orientation:landscape),(max-width:359px){
+ #ticker.steering{gap:3px;padding-inline:3px}
+ #ticker.steering button{font-size:11px;padding:3px;min-width:38px}
+ #ticker.steering [data-do=inspect] span{font-size:11px}
+ #ticker.steering [data-do=next-unit]:has(b){max-width:43px}
+ #ticker.steering small:has(strong){display:block;font-size:0;padding-right:4px}
+ #ticker.steering strong{font-size:14px}
+ #ticker.steering>div>b{font-size:13px}
+ #ticker.steering small:not(:has(strong)){display:none}
+}

@@ -4,7 +4,7 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.1/Command.html)** · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
+**[Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.2/Command.html)** · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
 
 Open the downloaded file in a desktop browser. It includes the board, art, rules and computer opponents. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
@@ -13,8 +13,8 @@ Open the downloaded file in a desktop browser. It includes the board, art, rules
 ## Your first match
 
 1. **Deploy** a unit from your hand on a glowing + tile. Try Recon Specialist on the middle tile of your home row. A new unit is ready next round.
-2. **Compare moves** when the game selects a ready unit. Choose another miniature, use **Next unit**, or press **Q** and **E** to cycle. Previewing is free. Selecting a card also lets you preview its targets. Press **Esc** to return to the unit.
-3. **Give an order** by selecting a blue tile to move, a red target to attack, a green target for an ability, or **Guard**. Your first order commits the unit. Most units have two action points (AP). A unit can move once and attack once. You can give orders even at zero command points (CP).
+2. **Compare moves** when the game selects a ready unit. Choose another miniature, use **Next unit**, or press **Q** and **E** to cycle. Previewing is free. Selecting a card also lets you preview its targets. Choose **Details** or the portrait to read the full card. Press **Esc** to return to the unit.
+3. **Give an order** by selecting a blue tile to move or selecting a target and choosing an order such as **Attack** or **Mark**. Choose **Guard** to absorb one damage. Press **Protect** or **Repair** to help an adjacent ally. Clicking a miniature only changes the selection. Your first order commits the unit. Most units have two action points (AP). A unit can move once and attack once. You can give orders even at zero command points (CP).
 4. **Pass** when you are done. Both players alternate one card, one unit or a pass at a time. Two consecutive passes score the round. A mobile piece on a gold site earns 1 victory point (VP). The center adds 1 CP next round. Bank up to 2 unused CP.
 5. **Win** by reaching 8 VP or leading after eight rounds. Ties draw.
 

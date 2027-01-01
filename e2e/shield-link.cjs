@@ -19,16 +19,15 @@ probe('shield-link',async ({page,$,click,check})=>{
     await reveal()
   }
   const act = async kind => {
-    await $('[data-kind="'+kind+'"]:visible').click()
+    await $('#orders [data-kind="'+kind+'"]:visible').click()
     await reveal()
   }
   const preview = async pos => {
     assert.equal(await $('#game').getAttribute('data-phase'),'turn')
     const before = await revision()
     const selected = () => cellAt(pos).evaluate(t => t.classList.contains('active'))
-    const count = await $('.tile[data-owner="A"],.tile[data-owner="B"]').count()
-    // Cycle instead of tapping an ally that is also a legal ability target.
-    for (let i=0;i<count && !await selected();i++) await click('next-unit')
+    if (!await selected()) await tile(pos)
+    assert.equal(await $('dialog[open]').count(),0)
     assert.ok(await selected(),pos+' should be selected')
     assert.equal(await revision(),before)
     assert.match(await $('#ticker').innerText(),/2 AP/)
@@ -62,8 +61,12 @@ probe('shield-link',async ({page,$,click,check})=>{
   assert.equal(await cellAt('D4').getAttribute('data-legal'),'attack')
   await tile('D4')
   assert.equal(await revision(),before)
-  assert.equal(await $('dialog[open] [data-kind=attack]').count(),1)
+  assert.equal(await $('dialog[open]').count(),0)
+  assert.ok(await cellAt('D4').evaluate(t => t.classList.contains('active')))
+  assert.equal(await $('#orders [data-kind=attack]:visible').count(),1)
+  assert.match(await $('#orders').innerText(),/3 damage/i)
   await act('attack')
+  assert.equal(await $('dialog[open]').count(),0)
   assert.equal(await revision(),before+2)
   assert.equal(await $('#orders button').count(),3)
   const choices = await $('#orders').innerText()
