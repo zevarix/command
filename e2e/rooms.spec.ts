@@ -35,6 +35,9 @@ test('two private browsers resume a defense, retry safely and finish with only t
         },()=>{})) // The app cancels outstanding long reads on navigation and new orders.
       })
       await p.goto(host.origin)
+      // The redirect to /room/start must not scope JS or fonts to /room.
+      await expect(p.locator('script[type=module]')).toHaveAttribute('src',/^\/assets\//)
+      await expect(p.locator('link[rel=stylesheet]')).toHaveAttribute('href',/^\/assets\//)
       await expect(p.locator('main')).toHaveAttribute('data-phase','lobby')
       expect(await p.evaluate(()=>[document.cookie,localStorage.length,sessionStorage.length])).toEqual(['',0,0])
     }

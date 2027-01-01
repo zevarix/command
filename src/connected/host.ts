@@ -68,7 +68,11 @@ export async function startHost(options:HostOptions & {port?:number; database?:s
     let data:Buffer
     try{data=await readFile(join(root,name))}catch{throw new RoomError(404,'Build the clients before playing.')}
     res.setHeader('Content-Type',mime[name.split('.').pop()!])
-    if(offline&&name==='index.html'){
+    if(!offline&&name==='index.html'){
+      // The local lobby is served at /room/start. Keep static requests
+      // outside the /room cookie path. Pages keeps its relative links.
+      res.end(data.toString('utf8').replaceAll('"./assets/','"/assets/'))
+    }else if(offline&&name==='index.html'){
       res.end(data.toString('utf8').replace('</head>','<meta name="command-host" content="local"></head>'))
     }else res.end(data)
   }
