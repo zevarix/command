@@ -7,12 +7,12 @@ import './style.css'
 import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,art } from './ui'
 import { pack, setup, names } from './pack'
 import { Match } from './replay'
+import { Autosave, saveKey, type Mode, type Modes } from './autosave'
 import { choose } from './bot'
 import { table } from './table'
 import type { Action, Observation, Seat } from './types'
 
-type Mode='human'|'easy'|'standard'
-type Modes=Record<string,Mode>
+const autosave=new Autosave()
 const panel=$('panel') as HTMLDialogElement
 const map=table(pick)
 let game=new Match(pack,setup(275)), modes:Modes={A:'human',B:'standard'}
@@ -55,6 +55,49 @@ function sky(){
 }
 sky();window.addEventListener('resize',sky)
 
+const notice=document.createElement('div')
+notice.id='save-notice'
+notice.setAttribute('role','status')
+$('table').append(notice)
+let dismiss:number|undefined
+function notify(message:string){
+ clearTimeout(dismiss)
+ notice.classList.toggle('warning',!!autosave.problem)
+ notice.textContent=message
+ dismiss=window.setTimeout(()=>notice.textContent='',autosave.problem?5500:2200)
+}
+function saveWarning(){
+ if(!autosave.problem)return ''
+ return {
+  incompatible:'The earlier save needs another build or is damaged. It’s preserved until you clear it.',
+  changed:'Your save changed in another tab. Refresh to load that match. This tab won’t overwrite it.',
+  unavailable:'Browser storage is unavailable. This match will be lost on refresh.',
+  write:'Couldn’t save this turn. Free up browser storage before playing your next order.'
+ }[autosave.problem]
+}
+function checkpoint(){
+ const problem=autosave.problem
+ autosave.write({game,modes,original})
+ if(autosave.problem!==problem)notify(autosave.problem?'Autosave off · Check Game menu':'Autosave restored')
+ if(!problem&&!autosave.problem&&game.length===1)notify('Saved in this browser')
+}
+function checkTab(){
+ if(!autosave.problem&&!autosave.check()){
+  notify(autosave.problem==='changed'?'Save changed in another tab · Refresh to resume':'Autosave off · Check Game menu')
+  draw()
+ }
+}
+window.addEventListener('storage',e=>{if(!e.key||e.key===saveKey)checkTab()})
+// Back/forward navigation can restore a whole page without running resume().
+function shieldHand(){
+ if(!hotseat()||!live()||hidden)return
+ hidden=true
+ close()
+ draw()
+}
+window.addEventListener('pagehide',shieldHand)
+window.addEventListener('pageshow',e=>{if(e.persisted){shieldHand();checkTab();schedule()}})
+
 function schedule(){
  clearTimeout(timer)
  if(hidden||panel.open||document.hidden)return
@@ -83,6 +126,7 @@ function play(a:Action){
  if(implicit)game.playUnit(start!,a)
  else game.play({seat:game.decision,revision:game.length,action:a.id})
  soundEffect(a.kind==='attack')
+ checkpoint()
  tile=null;cardIndex=null;selected=null
  nextView();draw(implicit)
 }
@@ -174,6 +218,7 @@ function draw(implicit=false){
  $('game').dataset.seat=v.decision
  $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / 08</span></b></div>`+seatHUD('B')
  $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('menu','menu','Game menu')
+ $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
  $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>Relay Station <span>07</span></h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
     `<div class="mission"><small>Mission</small><h2>Control the relays</h2><p>Hold a gold tile at round end for <b>1 VP</b>. The center also grants <b>+1 CP</b> next round.</p><p>Reach 8 VP or lead after 8 rounds.</p></div>`}
@@ -288,48 +333,91 @@ function draw(implicit=false){
  ${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
  for(const id of ['table','console','navbuttons'])$(id).inert=hidden||!!game.result&&!viewing
+ if(!hidden)autosave.remember({tile,selected,cardIndex,replay})
  map.render(v,focus,targets,ready,implicit);schedule()
 }
 function seek(n:number){
  running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;selected=null;draw()
 }
-function restart(m:Match,controllers:Modes,branch=false){
- if(!branch)original=undefined
+function restart(m:Match,controllers:Modes,parent?:Match,persist=true){
+ original=parent
  game=m;modes=controllers;hidden=false;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
  if(canPlay()&&!game.length)cardIndex=0
+ if(persist)checkpoint()
  close();draw()
 }
-function download(){
- if(hotseat()&&live())return
- const url=URL.createObjectURL(new Blob([JSON.stringify(game.exportPrivate())],{type:'application/json'}))
- const a=document.createElement('a');a.href=url;a.download='Command-'+game.id+'.private.json';a.click()
+function resume(){
+ const saved=autosave.read(pack)
+ if(saved){
+  game=saved.game;modes=saved.modes;original=saved.original
+  hidden=hotseat()&&!game.result
+  nextView()
+  cardIndex=!game.length&&modes[game.decision]==='human'?0:null
+  const focus=autosave.focus()
+  if(focus){
+   const valid=(n:number|null,max:number)=>n!==null&&Number.isInteger(n)&&n>=0&&n<max
+   if(game.result&&valid(focus.replay,game.length+1))replay=focus.replay
+   if(live()&&modes[game.decision]==='human'){
+    const view=game.view()
+    cardIndex=valid(focus.cardIndex,view.hand.length)?focus.cardIndex:null
+    tile=view.legal.some(a=>a.kind==='activate'&&a.cell===focus.tile)?focus.tile:null
+    selected=view.pieces.some(p=>p.cell===focus.selected)?focus.selected:null
+   }
+  }
+ }
+ draw()
+ if(autosave.problem)notify('Autosave off · Check Game menu')
+ else if(saved&&!hidden&&!game.result)notify('Match restored · Round '+pad(v.round))
+}
+function confirmChange(label:string,action:()=>void,clear=false){
+ if(!clear&&(!live()||(!game.length&&!game.branch))){action();return}
+ const message=clear?'This removes the saved game from this browser and resets the board.':
+  'This replaces your round '+v.round+' match'+(autosave.problem?'.':' and its local save.')
+ const backup=clear&&autosave.problem==='incompatible'?
+  (autosave.recovery()?button('recover','Save earlier recording'):''):
+  (hotseat()&&live()?'':button('export','Save private recording'))
+ dialog(clear?'Clear local save?':'Replace current match?',`<section class="choices"><p>${message} ${backup?'Save a recording first if you want to keep a copy.':''}</p>
+ ${button('close','Cancel','primary')}${backup}${button('confirm',label)}</section>`)
+ panel.querySelector<HTMLButtonElement>('[data-do=confirm]')!.onclick=action
+}
+function download(recovery=false){
+ if(!recovery&&hotseat()&&live())return
+ const tape=recovery?autosave.recovery():game.exportPrivate()
+ if(!tape)return
+ const url=URL.createObjectURL(new Blob([JSON.stringify(tape)],{type:'application/json'}))
+ const a=document.createElement('a');a.href=url;a.download='Command-'+(recovery?'earlier':game.id)+'.private.json';a.click()
  setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
 function menu(){
  const revision=document.querySelector<HTMLMetaElement>('meta[name="command-revision"]')?.content
- const web=revision?`<p><small>Web build ${esc(revision.slice(0,7))}</small> · ${hotseat()&&live()?'Refreshing ends this match.':'Save before refreshing to keep your match.'}</p>`:''
+ const web=revision?`<small>Web build ${esc(revision.slice(0,7))}</small>`:''
+ const status=autosave.problem?'Autosave off':autosave.saved?'Saved in this browser · Round '+pad(game.view().round):'Autosave on'
+ const info=saveWarning()||'Refresh to resume. This browser keeps one match, including both hands.'
  const settings=game.exportPrivate().setup
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
  const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
- dialog('Game menu',`<form id="setup"><div class="menurow"><b>Local skirmish</b>${tool('sound',sound?'sound':'mute',sound?'Sound on':'Sound off',true)}</div>
+ dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${info}</p></section>
+ <form id="setup"><div class="menurow"><b>Local skirmish</b>${tool('sound',sound?'sound':'mute',sound?'Sound on':'Sound off',true)}</div>
  ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{response:names.response,security:names.security},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
  <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" required min="0" max="4294967295" value="${hotseat()&&live()?Math.floor(Math.random()*100000):settings.seed}"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
- <button type="submit" class="primary">${live()&&game.length?'Replace current match':'Start match'}</button>
- <p>Use two human seats for pass-and-play. New matches replace unsaved progress.</p></form>
+ <button type="submit" class="primary">Start new match</button>
+ <p>For pass-and-play, choose two human seats. Reloading hides the hand.</p></form>
  <section class="files">${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
  ${hotseat()&&live()?'':button('export','Save private recording')}${original?button('original','Return to original'):''}
  <label>Open recording<input type="file" id="open" accept=".json"></label>
- <p>Private files include both hands and future draws. Only open your own local recordings. An unfinished match resumes with these controllers.</p>
- ${web}<p id="error" role="alert"></p></section>`)
+ <p>Private recordings include future draws. Resume with the seats chosen above.</p>
+ <p id="error" role="alert"></p></section>
+ <footer class="save-tools">${web}${autosave.recovery()?button('recover','Save earlier recording'):''}${autosave.saved&&autosave.problem!=='changed'?button('clear-save','Clear local save'):''}</footer>`)
  const f=$('setup') as HTMLFormElement
  const settingsFor=(data:FormData)=>({A:data.get('seatA') as Mode,B:data.get('seatB') as Mode})
  f.querySelectorAll('button[data-do]').forEach(b=>b.setAttribute('type','button'))
  f.onsubmit=e=>{
   e.preventDefault()
   const d=new FormData(f)
-  restart(new Match(pack,setup(Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative')))),settingsFor(d))
+  const match=new Match(pack,setup(Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
+  confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
  $('open').onchange=async e=>{
   const file=(e.target as HTMLInputElement).files?.[0]
@@ -338,8 +426,11 @@ function menu(){
    if(file.size>2_000_000)throw Error('Recording exceeds 2 MB')
    const m=Match.load(pack,JSON.parse(await file.text()))
    if(!f.isConnected)return
-   restart(m,settingsFor(new FormData(f)))
-   if(m.result)seek(0)
+   const controllers=settingsFor(new FormData(f))
+   confirmChange('Open recording',()=>{
+    restart(m,controllers)
+    if(m.result)seek(0)
+   })
   }catch(err){if(f.isConnected)$('error').textContent=String(err)}
  }
 }
@@ -388,7 +479,13 @@ document.addEventListener('click',e=>{
   case 'random':($('seed') as HTMLInputElement).value=String(Math.floor(Math.random()*1000000));break
   case 'rematch':restart(new Match(pack,game.exportPrivate().setup),modes);break
   case 'export':download();break
-  case 'original':if(original){restart(original,modes);seek(0)}break
+  case 'recover':download(true);break
+  case 'clear-save':confirmChange('Clear local save',()=>{
+   if(!autosave.clear()){menu();return}
+   restart(new Match(pack,setup(275)),{A:'human',B:'standard'},undefined,false)
+   notify('Local save cleared')
+  },true);break
+  case 'original':if(original)confirmChange('Return to original',()=>{restart(original!,modes);seek(0)});break
   case 'replay':if(game.result){close();seek(0)}break
   case 'back':seek(replay!-1);break
   case 'step':seek(replay!+1);break
@@ -402,8 +499,7 @@ document.addEventListener('click',e=>{
    dialog('Take Command',`<section class="choices"><p>Branch at decision ${replay}. The original stays available in the game menu. Alternate outcomes are unranked.</p>
     ${button('as-A','Play seat A vs AI','primary')}${button('as-B','Play seat B vs AI','primary')}${button('as-both','Control both seats')}</section>`);break
   case 'as-A':case 'as-B':case 'as-both':{
-   original=game
-   restart(game.fork(replay!),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},true);break
+   restart(game.fork(replay!),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},game);break
   }
   case 'return':replay=null;running=false;draw();break
  }
@@ -423,4 +519,4 @@ document.addEventListener('keydown',e=>{
  }
  if(/^[1-7]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey)selectCard(+e.key-1)
 })
-draw()
+resume()

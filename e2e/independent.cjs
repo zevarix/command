@@ -292,6 +292,7 @@ async function exercise(browser) {
     await click('menu')
     for (const [name,d] of [['cover',original],['decline',branch]]) {
       await $('#open').setInputFiles(d.output)
+      if(name==='cover')await click('confirm')
       await $('#game[data-phase=replay]').waitFor()
       await timelineEnd(d.data.steps.length)
       await click('return')

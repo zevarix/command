@@ -27,6 +27,7 @@ async function smoke(type){
   await p.screenshot({path:'artifacts/engines/'+name+'.jpg'})
   await p.click('[data-do=menu]')
   await p.locator('#open').setInputFiles('tests/fixtures/relay-07.json')
+  await p.click('[data-do=confirm]')
   await p.waitForSelector('#game[data-phase="replay"]')
   await p.click('[data-do=nextRound]')
   assert.equal(await p.locator('#game').getAttribute('data-round'),'2')

@@ -74,7 +74,9 @@ async function test(browser,touch) {
     await page.selectOption('[name=seatB]','human')
     await page.selectOption('[name=initiative]','A')
     await page.fill('#seed','275')
+    const replacing=Number((await state()).revision)>0
     await hit($('#setup button[type=submit]'))
+    if(replacing)await click('confirm')
     await at(0,'turn','A')
   }
   async function at(revision,phase,seat) {

@@ -64,6 +64,8 @@ test('touch deployment, camera and layout under narrow screen constraints',async
   await expect(page.locator('[name=seatB]')).toHaveValue('human')
   await expect(page.locator('[name=deckA]')).toHaveValue('security')
   await page.tap('#setup button[type=submit]')
+  await expect(page.locator('dialog')).toContainText('Replace current match?')
+  await page.tap('[data-do=confirm]')
   await expect(page.locator('.commander.A')).toContainText('Facility Security')
  } finally {await context.close()}
 })

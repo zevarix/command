@@ -6,9 +6,9 @@ A free, offline 3D tactical card game and a setting-independent rules engine. Th
 
 **[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.2/Command.html) · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
 
-Bookmark the browser version and refresh it after updates. In a solo match, use **Game menu → Save private recording** before refreshing and **Open recording** to continue. The game menu shows the current web build.
+Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
-For offline play, open the downloaded file in a desktop browser. It includes the board, art, rules and computer opponents. You can play without a server, login, internet connection or model key. This is a playable development preview.
+For offline play, open the downloaded file in a desktop browser. The linked preview predates autosave. Use manual recordings with that version. It includes the board, art, rules and computer opponents. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
 ![The Breach Operator at C3 has two actions, even with just one command point. Blue tiles show available moves.](docs/relay-station-07.jpg)
 
@@ -26,7 +26,11 @@ Drag to orbit, right-drag to pan and scroll or pinch to zoom. Use the grid butto
 
 ## Recordings
 
-Use **Save private recording** before closing a solo game. **Open recording** resumes an unfinished match with the chosen controllers. Finished games support playback, round jumps and **Take Command**, which starts an unranked branch at a decision you choose. The original stays available in the menu.
+Command keeps one match in this browser, including both hands, pending reactions and the original recording of an in-game branch. Pass-and-play always resumes behind the handoff screen. **Game menu → Clear local save** removes the match and resets the board. Starting a new match or opening a recording replaces the local save. The game asks first if a match is in progress.
+
+Saves stay on the device. Clearing site data or closing a private browsing session can remove them. If storage is blocked or full, the game warns you. If a rules or content update makes a save incompatible, Command leaves it untouched. When available, **Save earlier recording** lets you keep the solo recording for a compatible build.
+
+Use **Save private recording** to back up a solo game or move it between browsers, devices and the offline file. **Open recording** resumes an unfinished match with the chosen controllers. Finished games support playback, round jumps and **Take Command**, which starts an unranked branch at a decision you choose. The original stays available in the menu.
 
 A private recording contains both hands and future draws. Keep it local during play. Shared-device play assumes trusted participants. The two included example games were generated with scripted players.
 

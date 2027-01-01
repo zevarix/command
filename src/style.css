@@ -489,3 +489,14 @@ dialog:has(.read){width:410px}
  #ticker.steering>div>b{font-size:13px}
  #ticker.steering small:not(:has(strong)){display:none}
 }
+
+/* Local saves stay quiet while issuing orders. */
+#save-notice:not(:empty){position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8;pointer-events:none;border:1px solid #37617a;background:#061624f5;color:var(--cyan);border-radius:6px;padding:7px 12px;font-weight:700;font-size:14px;width:max-content;max-width:95%;text-align:center}
+#save-notice.warning:not(:empty),.save-status.warning strong{color:var(--gold)}
+#navbuttons.save-warning [data-do=menu]{color:var(--gold);outline:1px solid var(--gold)}
+.save-status{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid var(--line)}
+.save-status strong{color:var(--cyan)}
+.save-status p{margin:4px 0 0}
+.save-tools{border-top:1px solid var(--line);padding-top:10px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.save-tools small{margin-right:auto}
+.save-tools button{padding:7px 10px;font-size:14px}
