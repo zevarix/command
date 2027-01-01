@@ -49,3 +49,50 @@ for(const enabled of [false,true])test('Pilot '+(enabled?'requires explicit sign
   }else await expect(page.locator('form')).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('the pilot wakes once when the final scoreboard expires',async({page})=>{
+  const {Rooms}=await import('../src/connected/rooms')
+  let now=Date.now()
+  await page.clock.install({time:now})
+  const host=new Rooms({deal:()=>2,now:()=>now})
+  const a=host.open(),b=host.open()
+  const pack=host.read(a).packs[0].id
+  host.send(a,{type:'queue',pack})
+  host.send(b,{type:'queue',pack})
+  while(host.read(a).phase==='playing'){
+    const {room,view}=host.read(a)
+    const token=view?.decision==='A'?a:b
+    const player=host.read(token).view!
+    host.send(token,{type:'play',room,revision:player.revision,action:player.legal.find(x=>x.kind==='pass')!.id})
+  }
+  let reads=0
+  await page.route('**/*',async route=>{
+    const req=route.request()
+    const url=req.url()
+    if(url===site+'rooms/'){
+      const html=readFileSync(root+'/rooms/index.html','utf8').replace("connect-src 'none'",'connect-src '+project)
+        .replace('content="" data-key=""','content="'+project+'" data-key="test"')
+      return route.fulfill({contentType:'text/html',body:html})
+    }
+    if(url.startsWith(site))return route.fulfill({path:root+'/'+url.slice(site.length)})
+    if(!url.startsWith(project+'/'))return route.abort()
+    const headers={'Access-Control-Allow-Origin':'https://zevarix.github.io',
+      'Access-Control-Allow-Headers':'authorization, content-type, apikey','Access-Control-Allow-Methods':'POST'}
+    if(req.method()==='OPTIONS')return route.fulfill({headers,status:204})
+    if(url.endsWith('grant_type=password'))return route.fulfill({headers,json:{access_token:'pilot-test'}})
+    reads++
+    return route.fulfill({headers,json:host.read(a)})
+  })
+  await page.goto(site+'rooms/')
+  await page.fill('#email','tester@example.invalid')
+  await page.fill('#password','test-password')
+  await page.getByRole('button',{name:'Sign in'}).click()
+  await expect(page.locator('main')).toHaveAttribute('data-phase','finished')
+  now+=240000
+  await page.clock.fastForward(240000)
+  expect(reads).toBe(1)
+  now+=61000
+  await page.clock.fastForward(61000)
+  await expect(page.locator('main')).toHaveAttribute('data-phase','lobby')
+  expect(reads).toBe(2)
+})

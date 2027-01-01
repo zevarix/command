@@ -30,6 +30,10 @@ function source(base:Pack, id:string) {
   throw Error('Expected a bundled duel or mission.')
 }
 
+export function victoryBase(pack:Pack):Pack {
+  return source(pack,rootId(pack))
+}
+
 export function skirmishMission(pack:Pack) {
   const id = rootId(pack)
   if (id.startsWith('command.duel.orbit.') && pack.rules.id.includes('.skirmish.')) {
@@ -56,7 +60,7 @@ function variant(base:Pack, options:VictoryOptions, facing:boolean) {
 }
 
 export function skirmishPack(base:Pack, options:VictoryOptions):Pack {
-  const original = source(base,rootId(base))
+  const original = victoryBase(base)
   const chosen = variant(original,options,!!base.rules.facing)
   return base.rules.id === chosen.rules.id ? base : chosen
 }

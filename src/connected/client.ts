@@ -183,7 +183,7 @@ async function request(command?: Command, watch = false) {
     if (reconnecting || main.inert || !watch) { reconnecting = false; main.inert = false; say() }
     failures = 0
     if (result) apply(result)
-    poll = !!state?.room && state.phase !== 'lobby' && (!online || state.phase !== 'finished')
+    poll = !!state?.room && state.phase !== 'lobby'
   } catch {
     if (current !== active) return
     reconnecting = true
@@ -198,7 +198,16 @@ async function request(command?: Command, watch = false) {
     if (current === active) {
       sending = false
       main.removeAttribute('aria-busy')
-      if (poll) retryTimer = window.setTimeout(() => request(undefined, true), online ? (state?.view?.decision===state?.view?.self && state?.phase==='playing'?8000:2300) : 60)
+      if (poll && online && state?.phase === 'finished') {
+        // One read at result expiry instead of polling an idle scoreboard.
+        // If this machine's clock runs ahead of the server, back off.
+        const untilLobby = (state.expires ?? Date.now()) - Date.now()
+        retryTimer = window.setTimeout(() => request(undefined, true),
+          untilLobby > 0 ? Math.min(301000, untilLobby + 250) : 15000)
+      } else if (poll) {
+        const waitingForMe = state?.phase==='playing' && state.view?.decision===state.view?.self
+        retryTimer = window.setTimeout(() => request(undefined, true), online ? (waitingForMe ? 8000 : 2300) : 60)
+      }
     }
   }
 }

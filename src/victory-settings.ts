@@ -1,5 +1,5 @@
 import type { Observation, Pack } from './types'
-import { hasDeployed, victoryOptions, type VictoryOptions } from './victory'
+import { hasDeployed, victoryBase, victoryOptions, type VictoryOptions } from './victory'
 import { dialog, icon } from './ui'
 import { eliminationRule, eliminationLimit, relayRule } from './victory-copy'
 import './victory.css'
@@ -23,6 +23,7 @@ export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
   const field = form.querySelector<HTMLFieldSetElement>('.win-rules')!
   field.hidden = field.disabled = pack.id.startsWith('custom.')
   if (field.hidden) return
+  const defaults = victoryBase(pack)
   const mode = field.querySelector('select')!
   const goal = field.querySelector<HTMLInputElement>('[name=goal]')!
   const rounds = field.querySelector<HTMLInputElement>('[name=rounds]')!
@@ -33,12 +34,12 @@ export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
       ? eliminationRule + ' ' + eliminationLimit + ' ' + relayRule
       : 'Each held site scores 1 VP after two passes. Reach the target or lead at the round cap. Ties draw.'
   }
-  const lengths = {vp:pack.rules.rounds, elimination:20}
+  const lengths = {vp:defaults.rules.rounds, elimination:20}
   let previous: VictoryOptions['mode']
   function set(content: Pack) {
     const settings = victoryOptions(content)
     mode.value = previous = settings.mode
-    lengths.vp = pack.rules.rounds
+    lengths.vp = defaults.rules.rounds
     lengths.elimination = 20
     goal.defaultValue = String(settings.goal)
     goal.valueAsNumber = settings.goal
@@ -51,7 +52,7 @@ export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
     rounds.valueAsNumber = lengths[previous]
     explain()
   }
-  field.querySelector('button')!.onclick = () => set(pack)
+  field.querySelector('button')!.onclick = () => set(defaults)
   set(initial)
 }
 
