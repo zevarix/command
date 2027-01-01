@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070f1b">
+  <title>Command · S.T.A.R.G.A.Z.E.R.</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<div id="space" aria-hidden="true"><canvas id="stars"></canvas></div>
+<main id="game">
+ <nav>
+   <div class="identity"><svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
+    <path fill="none" stroke="#98defb" stroke-width="1.6" d="M7 31A18 18 0 0 1 18 7M30 7A18 18 0 0 1 41 31M36 37Q24 47 12 37"/>
+    <path fill="#c0efff" d="M24 0 29 20 47 24 29 28 24 47 19 28 1 24 19 20Z"/><path fill="#439ac8" d="M24 0 24 24 19 20M24 24 1 24 19 28M24 24 29 28 24 47M24 24 47 24 29 20"/>
+   </svg><div><small>S.T.A.R.G.A.Z.E.R.</small><strong>COMMAND</strong></div></div>
+   <div id="hud"></div>
+   <div id="navbuttons"></div>
+ </nav>
+ <section id="table" aria-label="Relay battlefield">
+  <div id="stage"><div id="projection" role="group" aria-label="Map tiles"></div></div>
+  <aside id="left"></aside>
+  <aside id="right"></aside>
+  <div id="camera"></div>
+  <div id="tooltip"></div>
+  <div id="ticker" aria-live="polite"></div>
+ </section>
+ <section id="console"><div id="power"></div><div id="hand"></div><div id="orders"></div></section>
+ <div id="veil"></div>
+</main>
+<dialog id="panel"></dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

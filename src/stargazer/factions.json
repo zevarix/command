@@ -1,0 +1,11 @@
+{
+  "response": "Stargazer Response",
+  "security": "Facility Security",
+  "salvage": "Independent Salvagers",
+  "frontier": "Frontier Defense",
+  "corporate": "Corporate Expedition",
+  "pirate": "Freebooter Crews",
+  "custodial": "Dormant Custodians",
+  "ancient": "Returning Ancients",
+  "neutral": "Universal"
+}

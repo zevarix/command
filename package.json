@@ -1,0 +1,28 @@
+{
+  "name": "command",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "bench": "tsx scripts/benchmark.ts",
+    "preview": "vite preview --host 127.0.0.1",
+    "accept": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "6.0.2",
+    "@fontsource/barlow-condensed": "6.0.2",
+    "@fontsource/ibm-plex-mono": "6.0.2",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "tsx": "4.23.18",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}
