@@ -97,9 +97,40 @@ test('target defers to teammate, a reloaded handoff restores that reaction, then
  await signal(page,'replace')
  await handoff(page,'A')
  await order(page,'finish')
- await handoff(page,'C')
- await expect(page.locator('#signal-run')).toHaveAttribute('data-live','3')
+ await expect(page.locator('#signal-run')).toHaveAttribute('data-live','3',{timeout:12000})
+ // B moves and fires at C. The fresh shuffle may give C or A a reaction.
+ const tape=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),slot)
+ const match=TeamMatch.load(pack,tape)
+ expect(match.view().mode).toBe('coop')
+ const defender=match.view('C').hand[0]==='N02'?'C':match.view('A').hand[0]==='N02'?'A':null
+ await resolveShot(page,defender)
  expect(errors).toEqual([])
+})
+
+async function resolveShot(page:Page,defender:'A'|'C'|null){
+ if(defender){
+  await handoff(page,defender)
+  await expect(page.locator('.sr-console')).toContainText('Reaction · '+defender+' for C')
+  await order(page,'cover')
+ }
+ if(defender!=='C')await handoff(page,'C')
+ await expect(page.locator('.sr-console')).toContainText('Pilot C · 2 AP')
+ await expect(page.locator('[data-run-cell="3"]')).toHaveAttribute('aria-label',defender?/2 HP/:/1 HP/)
+ await expect(page.locator('#signal-run')).toHaveAttribute('data-live',defender?'4':'3')
+}
+
+test('co-op AI attack handles target Cover, partner Cover and no Cover',async({page})=>{
+ for(const [seed,defender] of [[0,'C'],[683,'A'],[2,null]] as const){
+  const initial=new TeamMatch(pack,{mode:'coop',seed,first:'blue'})
+  await page.evaluate(([key,tape])=>localStorage.setItem(key,tape),[slot,JSON.stringify(initial.save())])
+  await menu(page)
+  await signal(page,'resume')
+  await handoff(page,'A')
+  await order(page,'finish')
+  await expect(page.locator('#signal-run')).toHaveAttribute('data-live','3',{timeout:12000})
+  await resolveShot(page,defender)
+  await page.keyboard.press('Escape')
+ }
 })
 
 test('leaving team operations shields an underlying private duel',async({page})=>{
