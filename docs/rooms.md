@@ -1,31 +1,36 @@
 # Command Rooms
 
-Two players can face off on one computer with separate browser profiles. Each sees a tactical map from their own side, their own hand, the opponent's card count and the recent public action log. This is an unranked, local preview. The host has no access to your offline save, model accounts or browser credentials for other sites.
+Play an unranked duel on one computer. Each browser profile has its own hand and sees the opponent’s card count, the public battle log and the board from its own side. No account or model key is required.
 
-## Play
+## Start a game
 
-1. Extract **Command-Rooms.zip**. Open a terminal in that folder and run `node rooms.mjs` using Node.js 22 or newer. If you are working from a source checkout, run `npm ci` then `npm run rooms` instead.
-2. Open <http://127.0.0.1:4179/> in **two separate browser profiles**. For example, use one normal window and one private window, or Firefox and Chrome. Two ordinary tabs share a seat. Keep the other player's window out of view.
-3. Pick the same pack and version. Foundations plays on Relay Station 07, Cloudbreak on Windward Span. Both use standard armor. The host shuffles for each game. Custom packs stay in offline skirmish.
-4. For a private game, select **Create room** and enter its code in the second window. A code admits one opponent and expires after five minutes. For community play, choose **Find match** on both profiles. The host pairs the oldest compatible waiting room. This queue only contains players connected to this computer.
-5. Pick a card, then a highlighted tile. A deployed unit can move next round. Select a ready unit to compare orders for free. Your first order commits that unit. Spend its remaining AP or finish to hand over play. A defender may get a reaction mid-attack. Two passes in a row score the sites.
+1. Extract **Command-Rooms.zip** and run `node rooms.mjs` in that folder with Node.js 22.13+ LTS or a newer LTS. Node 22 may display a warning about experimental SQLite support. From a source checkout, run `npm ci` and `npm run rooms`.
+2. Open <http://127.0.0.1:4179/> in **two separate browser profiles**, such as Firefox and Chrome. Two tabs in the same profile share a seat. A private window works until you close the last private window. Keep the other player’s window out of view.
+3. Pick the same pack and version. Foundations plays on Relay Station 07, Cloudbreak on Windward Span. Both use standard armor. The host shuffles each game. Custom packs stay in offline skirmish.
+4. Select **Create room** and enter the code in the second window. Codes admit one opponent and expire after five minutes. Alternatively, choose **Find match** in both profiles to pair with the oldest compatible waiting player on this computer.
+5. Pick a card, then a highlighted tile. A deployed unit can move next round. Select a ready unit to compare orders for free. The first order commits that unit. Spend its remaining AP or finish to hand over play. A defender may get a reaction mid-attack. Two consecutive passes score the sites.
+
+In **3D view**, click a miniature to select it. The camera controls rotate, zoom, look straight down and reset. Switch to **2D grid** for a simple overhead board. It works without WebGL. In either view, use Tab to focus the board, arrow keys to explore tiles and Enter to select. Both views offer the same orders.
 
 ## Recover or leave
 
-- Refresh or reopen the address in the same profile while the host is running. A lost connection does not pause the five-minute decision clock. After a network failure the browser reads the current position before allowing another command. A timed-out duel ends without ratings.
-- **Cancel** withdraws a waiting seat. **Leave match** ends a live game for both players after confirmation. Finished rooms stay available for five minutes unless both players leave.
-- **Report** records conduct, stalling or a game bug once per seat. The local organizer sees a room ID, revision, seat, time and category in the terminal. Reports have no automatic penalty. There is no remote moderation service. Avoid sharing console output.
-- **Play offline** opens the full 3D game on the host origin. Its local save is separate from GitHub Pages and a downloaded HTML file. The host must stay open for that copy to reload. For independent play use **Command.html**. Stop the room host with Ctrl+C.
+- Refresh the page in the same profile to reconnect. Ctrl+C stops the host. After a stop or crash, start it again with the same command, OS account and version, then return to the same address in each profile. Keep the browser’s session cookie. Clearing cookies or ending a private session loses that seat.
+- **The five-minute clock keeps running during downtime.** A successful order starts a new clock. A timed-out duel ends without rating changes. The browser reads the current position after a network failure. If a move reached the host, its exact retry cannot spend the order twice.
+- **Cancel** withdraws a waiting seat. **Leave match** ends a live game for both players after confirmation. Finished rooms remain available for five minutes unless both players leave.
+- **Report** records conduct, stalling or a game bug once per seat. The local organizer sees a room ID, revision, seat, time and category in the terminal. Reports carry no automatic penalty. Avoid sharing console output.
+- **Play offline** opens the solo game on this host. Its local save is separate from GitHub Pages and downloaded HTML. For independent play use **Command.html**.
 
-## Trust and limits
+## Local data and limits
 
-Use a trusted computer. The Node process owns both hands and the random deal. It keeps rooms in memory and listens only on IPv4 loopback. Stopping it erases room state. Browser profiles are a convenience for honest local players. A person controlling this computer, its other local services or its browser profiles could see private data. Cookies are scoped by host and path, not by port. Do not tunnel or expose this development server to the LAN or the internet.
+The host saves private room data in `~/.command/rooms-v1.sqlite` in your home folder. Keep this file and its journal private. The host can reconstruct both hands. Browsers receive only their own seat’s view. Use a trusted computer. Other local processes or people with control of browser profiles can see private data. Cookies share a scope across ports. This server listens on IPv4 loopback. Do not tunnel it or expose it to a LAN or the internet.
 
-The server accepts at most 64 sessions and four rooms at a time, with 24 new rooms per process. A cancelled room uses one admission. An admission reserves both seats. The fifth simultaneous room gets a link to offline play. Lobby sessions with no room expire after 30 minutes. Each seat has a limit of 120 commands and 240 reads per minute, including retries. A match ends at 512 engine decisions.
+The host accepts 64 sessions, four simultaneous rooms and **24 room admissions per database**. Cancelling a room spends one admission. Each admission reserves both seats. Restarting preserves those counts. Inactive lobby sessions expire after 30 minutes. Each seat can issue 120 commands and 240 reads per minute, including retries. A match ends at 512 engine decisions.
+
+For a fresh local series, finish all games, stop every host, then move the closed database into a private archive. Restart to create an empty database. Players cannot reconnect to rooms in the archive. If a crash left a journal file, restart normally and shut down cleanly before archiving. See [Recovery](recovery.md) for details.
 
 ## Browser contract
 
-- Navigate to the host root to establish an HttpOnly, SameSite=Strict session. A seat comes from the session. A room ID or invite alone never restores a seat. No credentials in URLs or JavaScript storage.
-- `GET /room` returns a [seat projection](../src/connected/wire.ts). A long read with `?since=<stamp>` wakes on a change or returns 204 after 15 seconds. Each reply includes the latest public events, never a private replay. Only the acting player receives legal choices and first-order previews.
-- `POST /room` requires same-origin JSON up to 1,024 bytes. Send a room, revision and action ID for play. Include the unit ID for a first order. The host validates the activation and order together, appending two replay decisions or neither. An exact retry returns the current view. A different action at that revision returns 409. No client-selected seat, setup, seed, replay, clock, match result or rating is accepted.
-- The [controller interface](local-api.md) runs separately on its own port with different credentials. Browser rooms never expose its routes. The [capacity exercise](capacity.md), [benchmark](controllers.md) and [closed tournament](competition.md) are independent local tools.
+- Navigate to the host root to establish an HttpOnly, SameSite=Strict session. A room ID or invite alone cannot restore a seat. Credentials stay out of URLs and JavaScript storage.
+- `GET /room` returns the current seat’s view. A long read with `?since=<stamp>` wakes on a change or returns 204 after 15 seconds. Only the acting player receives legal choices and first-order previews.
+- `POST /room` requires same-origin JSON up to 1,024 bytes. Include a room, revision and action ID for play. Add the unit ID for a first order. The host validates the activation and order together, appending two replay decisions or neither. An exact retry returns the current view. A conflicting action at that revision returns 409.
+- The controller API runs separately on its own port with different credentials. Browser rooms expose no controller routes.

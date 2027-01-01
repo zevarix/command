@@ -1,5 +1,6 @@
 import type { Action, Cell, Decision, Event, Observation, Pack, Piece, Player, Seat, State } from './types'
 import { Choices, mobile, pieceById } from './rules/choices'
+import { eliminationResult } from './rules/elimination'
 export { create } from './rules/setup'
 
 function freeze<T>(value: T): T {
@@ -293,13 +294,21 @@ class Transition {
       delete p.marked
       const tile = map.tiles[p.cell]
       if (!mobile(cards[p.card]) || (tile !== 'relay' && tile !== 'objective')) continue
-      s.players[p.owner].vp++
       if (tile === 'relay') relay.add(p.owner)
+      if (rules.elimination) continue
+      s.players[p.owner].vp++
       this.log('score', p.owner + ' scores at ' + this.coordinate(p.cell), p.cell)
     }
     const [a, b] = players
     const reachedGoal = Math.max(a.vp, b.vp) >= rules.goal
-    if (reachedGoal || s.round >= rules.rounds) {
+    if (rules.elimination) {
+      const result = eliminationResult(this.pack, s)
+      if (result) {
+        s.outcome = result
+        this.log('result', (result.winner ? result.winner + ' wins' : 'Draw') + ' · ' + result.reason)
+        return
+      }
+    } else if (reachedGoal || s.round >= rules.rounds) {
       const winner = a.vp === b.vp ? null : a.vp > b.vp ? a.id : b.id
       s.outcome = { winner, reason: reachedGoal ? 'Point goal' : 'Round limit' }
       this.log('result', (winner ? winner + ' wins' : 'Draw') + ' · ' + a.vp + '–' + b.vp)

@@ -14,6 +14,8 @@ export class Rig {
   private readonly orbit = new T.PerspectiveCamera(30)
   private readonly overhead = new T.OrthographicCamera()
   private readonly listeners = new AbortController()
+  private readonly surface: HTMLElement
+  private readonly homeYaw: number
   private readonly fingers = new Map<number, Pointer>()
   private readonly resize: ResizeObserver
   private readonly shift = new T.Vector2()
@@ -40,7 +42,10 @@ export class Rig {
     private readonly onProject: (points: Projection[]) => void,
     private readonly changed: (camera: Camera) => void,
   ) {
-    const canvas = renderer.domElement
+    // Room buttons sit over the canvas. One input surface means a drag or
+    // pinch can start on either without also committing a tile order.
+    const canvas = this.surface = host.hasAttribute('data-room-input') ? host : renderer.domElement
+    this.yaw = this.homeYaw = host.dataset.roomInput === 'B' ? Math.PI : 0
     const { signal } = this.listeners
     holdToRead(canvas, e => this.indicate(this.hit(e)), signal)
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
@@ -50,7 +55,11 @@ export class Rig {
     // A mobile browser may send a compatibility click after pointerup. Change
     // the UI only inside that click so it cannot also hit a newly shown dialog
     // or the next player's private-hand reveal button.
-    canvas.addEventListener('click', () => {
+    canvas.addEventListener('click', e => {
+      if (canvas === host) {
+        if (!e.detail) return // Native keyboard activation and forwarded picks.
+        e.stopPropagation()
+      }
       const cell = this.tap
       this.tap = null
       if (cell !== null) this.onPick(cell)
@@ -151,7 +160,8 @@ export class Rig {
     if (action === 'reset' || action === 'top') {
       this.camera = action === 'top' ? this.overhead : this.orbit
       this.shift.set(0, 0)
-      this.yaw = this.tilt = 0
+      this.yaw = this.homeYaw
+      this.tilt = 0
       this.magnification = 1
     } else if (action === 'left' || action === 'right') {
       this.yaw += (action === 'left' ? -1 : 1) * Math.PI / 8
@@ -192,7 +202,7 @@ export class Rig {
   }
 
   private press = (e: PointerEvent) => {
-    const canvas = this.renderer.domElement
+    const canvas = this.surface
     this.tap = null
     canvas.setPointerCapture(e.pointerId)
     const pan = e.button !== 0 || e.shiftKey

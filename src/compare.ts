@@ -74,12 +74,17 @@ export function compare(original:Match,branch:Match){
 }
 type Comparison=ReturnType<typeof compare>
 
-function resultCard(label:string,line:Comparison['original']){
+function remaining(f:Frame,seat:string){
+  return f.pieces.filter(p=>p.owner===seat).length
+}
+
+function resultCard(label:string,line:Comparison['original'],pack:Pack){
   const {after,latest,action}=line
   const {outcome,seats,round}=latest
+  const score=pack.rules.elimination?remaining(latest,'A')+'–'+remaining(latest,'B')+' in play':seats.A.vp+'–'+seats.B.vp
   const verdict=!outcome?'In progress':outcome.winner?outcome.winner+' wins':'Draw'
   return `<section><small>${label}</small><h3>${esc(action??'No next order')}</h3>
-    <div><strong>${seats.A.vp}–${seats.B.vp}</strong><span>${esc(verdict)} · R${round}</span></div>
+    <div><strong>${score}</strong><span>${esc(verdict)} · R${round}</span></div>
     <small>Decision ${after.revision} → ${latest.revision}</small></section>`
 }
 function impact(data:Comparison,pack:Pack){
@@ -87,6 +92,7 @@ function impact(data:Comparison,pack:Pack){
   const {original:a,branch:b}=data
   if(!a.action&&!b.action)return 'Both recordings contain exactly the same orders.'
   if(!a.action||!b.action)return 'One recording stops here. No different order has been played yet.'
+  if(pack.rules.elimination)return 'Elimination compares remaining pieces, then total HP at the round cap.'
   const points=(s:typeof a.relayScores)=>s.A+' for A and '+s.B+' for B'
   const x=a.relayScores,y=b.relayScores
   if(!x.A&&!x.B&&!y.A&&!y.B)return 'Neither line scored at '+pos(relay)+' after the split.'
@@ -112,6 +118,10 @@ function table(data:Comparison,stage:'after'|'latest',pack:Pack){
     }
   }
   for(const key of ['hp','cp','vp'] as const){
+    if(key==='vp'&&pack.rules.elimination){
+      rows.push(row('In play · A / B',f=>remaining(f,'A')+' / '+remaining(f,'B')))
+      continue
+    }
     rows.push(row((key==='hp'?'Total HP':key.toUpperCase())+' · A / B',f=>f.seats.A[key]+' / '+f.seats.B[key]))
   }
   for(const cell of [relay,...sites.filter(n=>n!==relay)]){
@@ -128,7 +138,7 @@ export function showComparison(original:Match,branch:Match,retry?:(common:number
   dialog('Compare branches',`<div class="comparison">
     <small>Last shared decision ${common} · Round ${before.round}</small>
     <p>${esc(data.last??'Same opening position')}</p>
-    <div class="compare-results">${resultCard('Original',data.original)}${resultCard('Branch',data.branch)}</div>
+    <div class="compare-results">${resultCard('Original',data.original,content)}${resultCard('Branch',data.branch,content)}</div>
     <p>${esc(impact(data,content))}</p>
     <div class="compare-switch" role="group" aria-label="Positions to compare">
       <button data-compare="after" aria-pressed="true">After next order</button>

@@ -24,6 +24,8 @@ import { openTeams } from './teams-view'
 import { openCampaign } from './campaign-view'
 import { recordMission, missionName } from './campaign'
 import { Match } from './replay'
+import { skirmishPack, skirmishMission } from './victory'
+import { bindVictory, readVictory, victorySettings, eliminationStatus, forces, showVictory } from './victory-settings'
 import { Autosave, cloudbreak, embedded, openRecording, portableRecording, saveKey, type Mode, type Modes } from './autosave'
 import { Mixer } from './audio'
 import { cuesFor } from './cues'
@@ -56,7 +58,7 @@ const hotseat=()=>Object.values(modes).every(m=>m==='human')
 const piece=(id?:string)=>v.pieces.find(p=>p.id===id)
 const here=(n:number|null)=>v.pieces.find(p=>p.cell===n)
 const title=(seat:string)=>esc(names[v.players[seat].deck])
-const roundName=()=>game.branch?'Unranked branch':missionName(pack)?'Broken Orbit':pack.id.startsWith('custom.')?'Workshop · Unranked':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
+const roundName=()=>game.branch?'Unranked branch':missionName(pack)?'Broken Orbit':skirmishMission(pack)?'Unranked skirmish':pack.id.startsWith('custom.')?'Workshop · Unranked':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
 const actionBtn=(a:Action,label=a.label,style='',key='')=>
  orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0,
   !!v.pieces.find(p=>p.id===v.activation?.piece)?.facing)
@@ -64,9 +66,9 @@ const button=(key:string,label:string,style='')=>`<button class="${style}" data-
 const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
 function useBoard(content:Pack){
  if(viewPack===content)return
- const mission=missionName(content)
+ const mission=missionName(content)??skirmishMission(content)
  present(content,mission)
- if(!viewPack||JSON.stringify([content.map,content.cards,!!content.presentation])!==JSON.stringify([viewPack.map,viewPack.cards,!!viewPack.presentation])){
+ if(!viewPack||!!content.rules.elimination!==!!viewPack.rules.elimination||JSON.stringify([content.map,content.cards,!!content.presentation])!==JSON.stringify([viewPack.map,viewPack.cards,!!viewPack.presentation])){
   map?.destroy()
   map=table(pick,content)
   $('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
@@ -257,7 +259,7 @@ function seatHUD(id:string){
  return `<div class="commander ${id} ${v.decision===id?'turn':''}">
   <div class="crest">${mark(p.deck)}</div>
   <div class="identityLine"><b>${title(id)}</b><small>${idx} · ${p.cp} CP · ${p.handCount} cards</small></div>
-  <div class="score">${p.vp}<small> VP</small></div></div>`
+  <div class="score">${!practice&&pack.rules.elimination?forces(v,id).count+'<small> in play</small>':p.vp+'<small> VP</small>'}</div></div>`
 }
 function beginPractice(p:Practice){
  practice=p;review=null;running=false
@@ -299,7 +301,9 @@ function draw(implicit=false){
  $('game').dataset.revision=String(v.revision)
  $('game').dataset.round=String(v.round)
  $('game').dataset.seat=v.decision
- $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / ${pad(shown.rules.rounds)}</span></b></div>`+seatHUD('B')
+ const winLabel=shown.rules.elimination?'Elimination':shown.rules.goal+' VP'
+ $('hud').innerHTML=seatHUD('A')+`<button class="round" data-do="victory" title="Victory rules · ${winLabel}" aria-label="Round ${v.round} of ${shown.rules.rounds} · ${winLabel} · Victory rules">
+  <small>Round</small><b>${pad(v.round)}<span> / ${pad(shown.rules.rounds)}</span></b><small class="victory-label">${winLabel}</small></button>`+seatHUD('B')
  $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
  mixer.follow(v.round,hidden,(shown.presentation??foundations).audio==='relay')
  soundUI()
@@ -324,7 +328,7 @@ function draw(implicit=false){
  const playable=new Set(legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
  const unit=preview?.activation??v.activation
  turnFlow(v,{modes,hidden,practice:false,replay:viewing,previewAP:preview?.activation?.ap,
-  facing:facingUnit,card:!!chosen,playable:!!chosen&&playable.has(chosen.id),
+  elimination:pack.rules.elimination,facing:facingUnit,card:!!chosen,playable:!!chosen&&playable.has(chosen.id),
   last:v.revision?game.events(v.revision,v.revision-1):[],game})
  const orders=preview?.legal??legal
  const allTargets=orders.filter(a=>a.cell!==undefined&&(
@@ -342,11 +346,13 @@ function draw(implicit=false){
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
  $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
-    `<div class="mission"><small>Mission</small><h2>Control the sites</h2><p>Hold a gold tile at round end for <b>1 VP</b>.${pack.map.tiles.includes('relay')?' The relay also grants <b>+1 CP</b> next round.':''}</p><p>Reach ${pack.rules.goal} VP or lead after ${pack.rules.rounds} rounds.</p></div>`}
+    pack.rules.elimination?`<div class="mission"><small>Skirmish</small><h2>Elimination</h2><p>${eliminationStatus(pack,v)}</p>
+    <p>At round ${pack.rules.rounds}, most pieces wins. Total HP breaks a tie.</p></div>`:
+    `<div class="mission"><small>Mission</small><h2>Control the sites</h2><p>Hold a gold tile at round end for <b>1 VP</b>.${pack.map.tiles.includes('relay')?' The relay also grants <b>+1 CP</b> next round.':''}</p><p>Reach ${pack.rules.goal} VP or lead after round ${pack.rules.rounds}.</p></div>`}
   ${tool('lessons','flag','Practice',true)}`
- $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>First to ${pack.rules.goal} VP</h2>
-  <div class="sites">${pack.map.tiles.map((t,n)=>['objective','relay'].includes(t)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
-  <p>Each held site scores 1 VP at round end.</p></div>
+ $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>${pack.rules.elimination?'Elimination':'First to '+pack.rules.goal+' VP'}</h2>
+  <div class="sites">${pack.map.tiles.map((t,n)=>(t==='relay'||t==='objective'&&!pack.rules.elimination)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
+  <p>${pack.rules.elimination?'Relay grants +1 CP. At round '+pack.rules.rounds+', most pieces wins, then most HP.':'Each held site scores 1 VP at round end.'}</p></div>
   <div class="recent"><button data-do="log">${icon('log')} Battle log</button>
   ${log.length?log.slice(-3).map(e=>`<p>${esc(e.text)}</p>`).join(''):'<p>Simulation ready.</p><p>Seat '+v.first+' has initiative.</p>'}</div>`
  $('power').innerHTML=`<small>${icon('bolt')} ${viewing?'Seat '+v.decision+' · CP':'Command points'}</small><div><strong>${my.cp}</strong><div class="battery">${Array.from({length:8},(_,i)=>`<i class="${i<my.cp?'lit':''}"></i>`).join('')}</div></div>
@@ -454,9 +460,11 @@ function draw(implicit=false){
   if(pass){
    const only=legal.length===1
    const end=v.passes>0
-    if(only)prompt=end?'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
+   if(only)prompt=end?pack.rules.elimination?'No orders left · End round to check for elimination':'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
+   if(pack.rules.elimination&&!v.pieces.some(p=>p.owner===v.self)&&legal.some(a=>a.kind==='deploy')&&v.passes)
+    prompt=eliminationStatus(pack,v)
    if(!end&&!only)heading=ready.length?ready.length+' ready · '+(playable.size?'Cards available':'No card plays'):'Play a card'
-   if(only&&!end)heading='Two passes score'
+   if(only&&!end)heading=pack.rules.elimination?'Two passes end round':'Two passes score'
    buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'')
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
@@ -483,10 +491,13 @@ function draw(implicit=false){
  if(!viewing||$('orders').dataset.markup!==orderMarkup)$('orders').innerHTML=orderMarkup
  $('orders').dataset.markup=orderMarkup
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
- game.result&&!viewing?`<div><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1><h2>${v.players.A.vp} – ${v.players.B.vp}</h2>
- ${missionName(pack)?button('campaign','Mission report','primary'):''}${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
+ game.result&&!viewing?`<div><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
+  `<p class="result-forces">Elimination · ${['A','B'].map(id=>{const army=forces(v,id);return id+' · '+army.count+' in play · '+army.hp+' HP'}).join(' / ')}</p>`:
+  `<h2>${v.players.A.vp} – ${v.players.B.vp}</h2><p>Target ${pack.rules.goal} VP · Round cap ${pack.rules.rounds}</p>`}
+ ${skirmishMission(pack)?'<p>Unranked skirmish · Campaign unchanged</p>':''}
+ ${missionName(pack)?button('campaign','Mission report','primary'):''}${!pack.id.startsWith('custom.')?button('customize','Customize rematch'):''}${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
- for(const id of ['table','console','navbuttons'])$(id).inert=hidden||!!game.result&&!viewing
+ for(const id of ['table','console','navbuttons','hud'])$(id).inert=hidden||!!game.result&&!viewing
  if(!hidden)autosave.remember({tile,selected,cardIndex,replay})
  map.render(v,focus,targets,ready,implicit);schedule()
 }
@@ -589,6 +600,32 @@ function saveShelf(){
   notify('Restored from shelf')
  }})
 }
+function customizeRematch(){
+ const mission=missionName(pack)??skirmishMission(pack)
+ dialog('Customize rematch',`<form id="rematch">
+  <small>Local skirmish · Unranked</small>
+  <h2>${esc(mission??sceneTitle)}</h2>
+  <p>Replay the same deal and opening positions with new victory rules.${mission?' Campaign progress stays unchanged. Your original mission remains in the archive.':''}</p>
+  ${victorySettings()}
+  <button type="submit" class="primary">Start skirmish</button>
+  <p role="alert"></p></form>`)
+ const form=$('rematch') as HTMLFormElement
+ bindVictory(form,pack)
+ form.onsubmit=e=>{
+  e.preventDefault()
+  try{
+   const match=new Match(skirmishPack(pack,readVictory(form)),game.exportPrivate().setup)
+   if(missionName(pack)){
+    // Preserve even a completed recording loaded directly into the viewer.
+    if(!autosave.check()||autosave.problem)throw Error('Check browser saving in Game menu before leaving this mission.')
+    recordMission(game)
+    autosave.write({game:match,modes})
+    if(autosave.problem)throw Error('The skirmish could not be saved. Your mission is still open.')
+    restart(match,modes,undefined,false,true)
+   }else restart(match,modes,undefined,true,true)
+  }catch(err){form.querySelector('[role=alert]')!.textContent=(err as Error).message}
+ }
+}
 function menu(){
  if(practice){
   dialog('Practice menu',`<section class="choices"><p>Your match is paused. Leave practice to resume it.</p>
@@ -626,6 +663,7 @@ function menu(){
  <p>Leave the seed blank to shuffle each game. ${hotseat()&&live()?'':'Current seed '+settings.seed+'.'}</p>
  <div class="menurow"><b>Armor</b>${select('armor',{standard:'Standard',facing:'Directional · Test'},pack.rules.facing?'facing':'standard')}</div>
  <p>Directional armor lets units turn for free after acting. Front −1 damage, sides +1, rear +2. Diagonals count as sides.</p>
+ ${victorySettings()}
  <button type="submit" class="primary">Start new match</button>
  <p>For pass-and-play, choose two human seats. Reloading hides the hand.</p></form>
  <section class="files">${button('rooms',icon('shield')+' Duel rooms')}${button('manual','Field manual')}${button('log','Battle log')}${game.result?button('replay','Watch replay'):''}
@@ -645,7 +683,8 @@ function menu(){
  const pickPack=()=>{
   const content=packs.get(picker.value)!
   const ids=Object.keys(content.decks),meta=content.presentation??foundations
-  $('pack-info').textContent=meta.mapName+' · '+content.map.width+' × '+content.map.height+' · '+content.rules.goal+' VP · '+(content.id.startsWith('custom.')?'Custom, unranked':content.id===cloudbreak.id?'Experimental · Unranked':'Foundations')
+  bindVictory(f,content,picker.value===initial&&!missionName(pack)&&!skirmishMission(pack)?pack:content)
+  $('pack-info').textContent=meta.mapName+' · '+content.map.width+' × '+content.map.height+' · '+(content.id.startsWith('custom.')?'Custom, unranked':content.id===cloudbreak.id?'Experimental · Unranked':'Foundations')
   settings.seats.forEach((seat,i)=>{
    const control=f.querySelector<HTMLSelectElement>('[name=deck'+seat.id+']')!
    control.replaceChildren(...ids.map(k=>new Option(meta.factions[k],k)))
@@ -660,7 +699,9 @@ function menu(){
   e.preventDefault()
   const d=new FormData(f)
   const base=packs.get(picker.value)!
-  const match=new Match(d.get('armor')==='facing'?directionalPack(base):base,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
+  const armored=d.get('armor')==='facing'?directionalPack(base):base
+  const content=base.id.startsWith('custom.')?armored:skirmishPack(armored,readVictory(f))
+  const match=new Match(content,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
   confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
  $('open').onchange=async e=>{
@@ -733,14 +774,15 @@ document.addEventListener('click',e=>{
   case 'rooms':{
    const local=document.querySelector('meta[name="command-host"][content="local"]')
    const launch=local?'<a href="/room/start" target="_blank" rel="noopener">Open room lobby ↗</a>':
-    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command-Rooms.zip" target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
+    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command-Rooms.zip" download target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
    dialog('Duel rooms',`<section class="room-guide"><small>1v1 · Local host · Unranked</small>
     <h3>Two players, two private hands</h3>
     <p>Play on one computer using two browser profiles. Each profile sees its own cards. Public internet matchmaking is still closed.</p>
-    ${local?'':'<p>Extract the room download and run <code>node rooms.mjs</code> in that folder with Node.js 22 or newer. Open the address it prints in both profiles.</p>'}
-    <p>Choose the same pack. Use <strong>Create room</strong> and share the code, or both choose <strong>Find match</strong>. Refresh to reconnect while the host is running.</p>
+    ${local?'':'<p>Extract the room download and run <code>node rooms.mjs</code> in that folder with Node.js 22.13 or newer. Open the address it prints in both profiles.</p>'}
+    <p>Choose the same pack. Use <strong>Create room</strong> and share the code, or both choose <strong>Find match</strong>. Use the same profile to reconnect, even after restarting the host. The five-minute decision clock keeps running.</p>
     ${launch}
-    <p>Your current skirmish stays here. Room games end when the host closes.</p>
+    <p>Your current skirmish stays here. Each player can switch between 3D and an overhead board.</p>
+    ${!local&&document.querySelector('meta[name="command-revision"]')?'<a href="./rooms/">Private online pilot ↗</a>':''}
     ${button('menu',icon('left')+' Game menu')}</section>`)
    break
   }
@@ -774,6 +816,8 @@ document.addEventListener('click',e=>{
   case 'log':dialog('Battle log',`<section class="events"><small>${roundName()} · Decision ${v.revision}</small>
    ${game.events(replay??game.length).map(e=>`<p><small>${esc(e.kind)}</small> ${esc(e.text)}</p>`).reverse().join('')||'<p>Awaiting first deployment.</p>'}</section>`);break
   case 'random':($('seed') as HTMLInputElement).value=String(shuffleSeed(game.seed));break
+  case 'victory':showVictory(practice?standardPack:pack,v);break
+  case 'customize':customizeRematch();break
   case 'rematch':restart(new Match(pack,{...game.exportPrivate().setup,seed:shuffleSeed(game.seed)}),modes);break
   case 'export':download();break
   case 'recover':download(true);break

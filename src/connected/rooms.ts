@@ -1,5 +1,5 @@
 import { ceiling, Budget, type Allowance } from './budget'
-import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { foundations, pack, setup } from '../pack'
 import { loadManifest } from '../manifest'
 import { second } from '../second-pack'
@@ -10,6 +10,10 @@ import type { Command, ReportReason, RoomState } from './wire'
 export const catalog = [foundations,second].map(({id,title,version,mapName})=>({id,title,version,map:mapName}))
 const content = [pack,loadManifest(second)]
 const windowMs = 300_000
+const closed='The match has closed.'
+const expired='No opponent joined in time. Try again or play offline.'
+const timeout=(seat:string)=>'Time ran out for seat '+seat+'. No rating change.'
+const departed=(seat:string)=>'Seat '+seat+' left the match. No rating change.'
 export { ceiling } from './budget'
 export class RoomError extends Error {
   constructor(readonly status:number,message:string) { super(message) }
@@ -41,6 +45,33 @@ type Room = {
 function orders(game:Match,start:Action) {
   return game.previewUnit(start).legal.filter(a=>a.kind!=='finish')
 }
+type SavedSession = Omit<Session,'room'> & {key:string}
+type SavedRoom = {
+  id:string; pack:string; mode:Room['mode']; expires:number; members:(string|null)[]
+  invite?:string; end?:string
+  game?:{seed:number; commands:number[]; check:string}
+}
+type Recovery = {
+  admitted:number; peak:number; slots:number; remaining:number
+  sessions:SavedSession[]; reports:Report[]; rooms:SavedRoom[]
+}
+export type RoomSnapshot = {format:'command.rooms/1';state:Recovery;check:string}
+
+function digest(input:string) {
+  return createHash('sha256').update(input).digest('hex')
+}
+// JSONB may reorder object fields. This checksum detects drift in trusted
+// storage. Only a trusted authority can read or write the private data.
+function checksum(value:unknown) {
+  return digest(JSON.stringify(value,(_,v)=>v && typeof v==='object'&&!Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v))
+}
+function verify(ok:unknown):asserts ok {
+  if(!ok)throw Error('Invalid room checkpoint')
+}
+const natural=(n:number,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=0&&n<=max
+const roomKey=(id:string)=>typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)
+const keyFor=(token:string)=>digest('command.session/1:'+token)
 const minutes = (n:number)=>n*60_000
 export interface HostOptions {
   now?:()=>number
@@ -59,9 +90,9 @@ export class Rooms {
   readonly #reports:Report[]=[]
   readonly #now:()=>number
   readonly #deal:()=>number
-  readonly #slots:number
+  #slots:number
   readonly #report?:HostOptions['onReport']
-  readonly #budget:Budget
+  #budget:Budget
   #peak=0
   #admitted=0
   constructor(options:HostOptions={}) {
@@ -72,6 +103,132 @@ export class Rooms {
     this.#budget=new Budget(options.allowance??ceiling.admissions,options.available)
     if(!Number.isSafeInteger(this.#slots)||this.#slots<0||this.#slots>ceiling.simultaneous)throw Error('Invalid room budget')
   }
+  // Never serialize a live Match, session bearer, Subject or callback. For
+  // each engine revision store only the ordinal in its deterministic legal
+  // list. Replaying the ordinals also rebuilds exact first-order receipts.
+  exportState():RoomSnapshot {
+    const keys=new Map([...this.#sessions].map(([key,m])=>[m,key]))
+    const state:Recovery={
+      admitted:this.#admitted,peak:this.#peak,slots:this.#slots,remaining:this.#budget.remaining,
+      sessions:[...this.#sessions].map(([key,{room,...m}])=>({key,...m})),
+      reports:this.reports(),
+      rooms:[...this.#rooms].map(r=>({
+        id:r.id,pack:r.pack.id,mode:r.mode,expires:r.expires,
+        members:r.members.map(m=>m.room===r?keys.get(m)!:null),
+        ...(r.invite?{invite:r.invite}:{}),...(r.end?{end:r.end}:{}),
+        ...(r.game?{game:this.#recording(r.game)}:{}),
+      })),
+    }
+    return {format:'command.rooms/1',state,check:checksum(state)}
+  }
+  readonly #cache=new WeakMap<Match,NonNullable<SavedRoom['game']>>()
+  #recording(game:Match) {
+    let entry=this.#cache.get(game)
+    if(!entry||entry.commands.length!==game.length){
+      entry={seed:game.seed,commands:game.exportPrivate().steps.map(s=>Number(s.command.action.split('.')[1])),check:game.id}
+      this.#cache.set(game,entry)
+    }
+    return {...entry,commands:[...entry.commands]}
+  }
+  static restore(input:unknown,options:HostOptions={}):Rooms {
+    try{
+      const snapshot=input as RoomSnapshot
+      verify(snapshot?.format==='command.rooms/1'&&typeof snapshot.check==='string'&&Object.keys(snapshot).length===3)
+      const s=snapshot.state
+      verify(s&&Array.isArray(s.rooms)&&s.rooms.length<=ceiling.simultaneous&&
+        Array.isArray(s.sessions)&&s.sessions.length<=ceiling.sessions&&
+        Array.isArray(s.reports)&&s.reports.length<=ceiling.admissions*2)
+      verify(natural(s.admitted,ceiling.admissions)&&natural(s.remaining,ceiling.admissions-s.admitted)&&
+        natural(s.slots,ceiling.simultaneous)&&natural(s.peak,Math.min(s.admitted,ceiling.simultaneous))&&
+        s.rooms.length<=s.peak&&checksum(s)===snapshot.check)
+      const host=new Rooms({...options,slots:s.slots,allowance:s.remaining,available:undefined})
+      host.#admitted=s.admitted
+      host.#peak=s.peak
+      for(const {key,seen,posts,reads,reset,reason} of s.sessions){
+        verify(typeof key==='string'&&/^[a-f0-9]{64}$/.test(key)&&!host.#sessions.has(key))
+        verify([seen,posts,reads,reset].every(x=>natural(x))&&(reason===undefined||reason===closed||reason===expired))
+        host.#sessions.set(key,{seen,posts,reads,reset,reason})
+      }
+      const submitted=new Set<string>()
+      for(const {room,from,reason,revision,at} of s.reports){
+        verify(roomKey(room)&&(from==='A'||from==='B')&&!submitted.has(room+from))
+        verify(['conduct','stalling','bug'].includes(reason)&&natural(revision,ceiling.decisions)&&natural(at))
+        submitted.add(room+from)
+        host.#reports.push({room,from,reason,revision,at})
+      }
+      const ids=new Set<string>(),invites=new Set<string>()
+      for(const saved of s.rooms){
+        const {id,mode,members,expires,game,invite,end}=saved
+        const pack=content.find(p=>p.id===saved.pack)
+        verify(pack&&roomKey(id)&&!ids.has(id)&&natural(expires)&&(mode==='community'||mode==='invite'))
+        ids.add(id)
+        verify(Array.isArray(members)&&members.length===(game?2:1)&&members.some(Boolean))
+        if(invite!==undefined){
+          verify(typeof invite==='string'&&/^[0-9A-F]{12}$/.test(invite)&&!invites.has(invite))
+          invites.add(invite)
+        }
+        verify(!!invite===(!game&&mode==='invite')&&(!end||game&&typeof end==='string'))
+        const r:Room={id,mode,pack,expires,invite,members:[],reported:new Set(),receipts:new Map()}
+        for(const key of members){
+          if(key===null){
+            verify(end)
+            // A departed seat must not follow its owner into a new room.
+            r.members.push({seen:0,posts:0,reads:0,reset:0})
+          }else{
+            const m=host.#sessions.get(key)
+            verify(m&&!m.room&&!m.reason)
+            m.room=r
+            r.members.push(m)
+          }
+        }
+        if(game){
+          host.#replay(r,game)
+          if(r.end||end===undefined)verify(r.end===end)
+          else verify(end===timeout(r.game!.decision)||
+            members.some((key,i)=>key===null&&end===departed(i===0?'A':'B')))
+          r.end=end
+          r.expires=expires
+        }
+        for(const report of host.#reports)if(report.room===id){
+          verify(r.game&&report.revision<=r.game.length)
+          r.reported.add(report.from)
+        }
+        host.#rooms.add(r)
+      }
+      verify(host.exportState().check===snapshot.check)
+      // Persisted ceilings can only be tightened. Existing rooms survive a
+      // drop in capacity, including their still-reserved second seats.
+      if(options.slots!==undefined){
+        verify(natural(options.slots,ceiling.simultaneous))
+        host.#slots=Math.min(host.#slots,options.slots)
+      }
+      if(options.allowance!==undefined){
+        verify(natural(options.allowance,ceiling.admissions))
+        host.#budget=new Budget(Math.min(s.remaining,Math.max(0,options.allowance-s.admitted)))
+      }
+      if(options.available!==undefined)host.restrict(options.available)
+      host.sweep()
+      return host
+    }catch{throw Error('Invalid or incompatible private room checkpoint')}
+  }
+  #replay(r:Room,saved:NonNullable<SavedRoom['game']>) {
+    verify(natural(saved.seed,0xffffffff)&&Array.isArray(saved.commands)&&
+      saved.commands.length<=ceiling.decisions&&saved.commands.every(n=>natural(n,9999)))
+    const game=r.game=new Match(r.pack,setup(saved.seed,Object.keys(r.pack.decks)))
+    while(game.length<saved.commands.length){
+      const n=game.length
+      const legal=game.view().legal
+      const first=legal[saved.commands[n]]
+      verify(first)
+      const piece=first.kind==='activate'?first.piece:undefined
+      const revision=n+(piece?1:0)
+      verify(revision<saved.commands.length)
+      const action=revision+'.'+saved.commands[revision]
+      this.#play(r,game.decision,{type:'play',room:r.id,revision:n,piece,action},legal)
+    }
+    verify(game.id===saved.check)
+    this.#cache.set(game,{seed:saved.seed,commands:[...saved.commands],check:saved.check})
+  }
   // A waiting room reserves both seats through completion. Do not refund cancellations.
   restrict(available:Allowance){this.#budget.restrict(available)}
   closeAdmission(){this.restrict({egress:0,requests:0,storage:0})}
@@ -81,23 +238,33 @@ export class Rooms {
       occupied:rooms.reduce((n,r)=>n+r.members.filter(m=>m.room===r).length,0),
       decisions:rooms.reduce((n,r)=>n+(r.game?.length??0),0),
       // Logical retained record only. Does not estimate Postgres indexes or JS heap.
-      recordBytes:Buffer.byteLength(JSON.stringify(rooms.map(r=>r.game?.exportPrivate()??null))),
+      recordBytes:new TextEncoder().encode(JSON.stringify(rooms.map(r=>r.game?.exportPrivate()??null))).byteLength,
       reports:this.#reports.length}
   }
   reports(){return structuredClone(this.#reports)}
   open(existing?:string) {
     this.sweep()
-    if(existing&&this.#sessions.has(existing)){
-      this.#sessions.get(existing)!.seen=this.#now()
-      return existing
+    return this.#open(existing&&this.#sessions.has(keyFor(existing))?existing:randomBytes(32).toString('base64url'))
+  }
+  // Only an authenticated adapter calls this method. The Subject is never
+  // accepted in a room command and never appears in a snapshot or view.
+  identify(subject:string) {
+    if(typeof subject!=='string'||subject.length===0||subject.length>256)reject(401,'Invalid identity.')
+    this.sweep()
+    return this.#open(digest('command.subject/1:'+subject))
+  }
+  #open(token:string) {
+    const key=keyFor(token)
+    const existing=this.#sessions.get(key)
+    if(existing)existing.seen=this.#now()
+    else{
+      if(this.#sessions.size>=ceiling.sessions)reject(503,'Session limit reached. Offline play is available.')
+      this.#sessions.set(key,{seen:this.#now(),posts:0,reads:0,reset:this.#now()+minutes(1)})
     }
-    if(this.#sessions.size>=ceiling.sessions)reject(503,'Session limit reached. Offline play is available.')
-    const token=randomBytes(32).toString('base64url')
-    this.#sessions.set(token,{seen:this.#now(),posts:0,reads:0,reset:this.#now()+minutes(1)})
     return token
   }
   #session(token:string, touch:boolean) {
-    const s=this.#sessions.get(token)
+    const s=this.#sessions.get(keyFor(token))
     if(!s)reject(401,'Session expired. Reload to reconnect.')
     if(touch)s.seen=this.#now()
     return s
@@ -111,12 +278,13 @@ export class Rooms {
     for(const r of this.#rooms){
       if(now<r.expires)continue
       if(r.game&&!r.end){
-        this.#finish(r,'Time ran out for seat '+r.game.decision+'. No rating change.')
-        continue
+        r.end=timeout(r.game.decision)
+        r.expires+=windowMs
+        if(now<r.expires)continue
       }
       for(const m of r.members)if(m.room===r){
         m.room=undefined
-        m.reason=r.game?'The match has closed.':'No opponent joined in time. Try again or play offline.'
+        m.reason=r.game?closed:expired
       }
       this.#rooms.delete(r)
     }
@@ -182,14 +350,14 @@ export class Rooms {
     }
     m.reason=undefined
   }
-  #play(r:Room,seat:string,c:Extract<Command,{type:'play'}>) {
+  #play(r:Room,seat:string,c:Extract<Command,{type:'play'}>,knownLegal?:Action[]) {
     const game=r.game!
     const {revision,action,piece}=c
     const fingerprint=JSON.stringify([seat,piece,action])
     if(r.receipts.get(revision)===fingerprint)return
     if(r.end||revision!==game.length)reject(409,'Position changed. Review the current turn.')
     if(seat!==game.decision)reject(403,'Wait for your turn.')
-    const legal=game.view(seat).legal
+    const legal=knownLegal??game.view(seat).legal
     if(piece){
       const start=legal.find(a=>a.kind==='activate'&&a.piece===piece)
       const order=start&&orders(game,start).find(a=>a.id===action)
@@ -223,7 +391,7 @@ export class Rooms {
         m.room=undefined
       }else if(value.type==='leave'){
         if(!r.game)reject(409,'Cancel this waiting room instead.')
-        if(!r.end)this.#finish(r,'Seat '+seat+' left the match. No rating change.')
+        if(!r.end)this.#finish(r,departed(seat))
         m.room=undefined
         if(!r.members.some(o=>o.room===r))this.#rooms.delete(r)
       }else if(!r.game)reject(409,'Waiting for an opponent.')

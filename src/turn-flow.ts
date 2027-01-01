@@ -4,7 +4,7 @@ import type {Modes} from './autosave'
 import type {Match} from './replay'
 import './turn-flow.css'
 
-type Situation={modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number;card?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
+type Situation={elimination?:boolean;modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number;card?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
 // Preserve the reason for the last handoff after a quick AI reply and on
 // reload. Use public frames only. A defender's reaction is part of the
 // attacker's turn, so follow the active seat rather than the decision seat.
@@ -60,16 +60,17 @@ export function turnFlow(v:Observation,s:Situation){
    has('deploy')?last+' deployed':has('tactic')?last+' played a card':
    has('pass')?last+' passed':has('face')?last+' turned':
    has('finish')?last+' finished':events.length?last+' spent last AP':''
+  const endRound=s.elimination?'End round':'End round to score'
   const passOnly=me&&v.legal.length===1&&v.legal[0].kind==='pass'
   const prior=me&&!duo&&s.game&&!has('round')?handoff(s.game,v.decision):''
   why=did||'Choose an order'
-  if(passOnly)next=v.passes?'End round to score':'Only pass left'
+  if(passOnly)next=v.passes?endRound:'Only pass left'
   else if(!me)next='Choosing an order'
   else if(s.playable){
    why='Play 1 card'
    next=other(v.decision)+' turn'
   }else if(s.card)next='Choose another order'
-  else if(v.passes)next='End round to score'
+  else if(v.passes)next=endRound
   else if(prior&&did){why=prior;next=did}
   else if(s.previewAP)next='1 unit · '+s.previewAP+' AP'
   else next='1 card or pass'

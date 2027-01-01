@@ -9,13 +9,17 @@ import type {Action,Observation} from './types'
 type Point={x:number;y:number;size:number}
 export function table(pick:(n:number)=>void,pack:Pack){
  let observer:ResizeObserver|undefined
+ // Keep inert sites out of the visual targets without changing the engine
+ // map. Their underlying tile type still controls where tactics are legal.
+ const inactive=(terrain:string)=>pack.rules.elimination&&terrain==='objective'
+ const scene=pack.rules.elimination?{...pack,map:{...pack.map,tiles:pack.map.tiles.map(t=>inactive(t)?'floor' as const:t)}}:pack
  const controller=new AbortController()
  const host=$('stage'),projection=$('projection'),tableArea=$('table')
  let points:Point[]=[],board:Board|undefined,hover:number|null=null,view:Observation,selected:number|null,targets:Action[]=[]
  const tiles=pack.map.tiles.map((terrain,n)=>{
   const b=document.createElement('button')
   b.type='button'; b.dataset.cell=String(n);b.tabIndex=n===Math.floor(pack.map.width/2)?0:-1
-  b.className='tile '+terrain
+  b.className='tile '+scene.map.tiles[n]
   b.addEventListener('click',()=>pick(n))
   b.addEventListener('focus',()=>{
    tiles.forEach((c,i)=>c.tabIndex=i===n?0:-1)
@@ -70,7 +74,7 @@ export function table(pick:(n:number)=>void,pack:Pack){
  }
  try{
   const gl=document.createElement('canvas').getContext('webgl2')
-  if(gl){gl.getExtension('WEBGL_lose_context')?.loseContext();board=new Board(host,pack,pick,over,locate)}
+  if(gl){gl.getExtension('WEBGL_lose_context')?.loseContext();board=new Board(host,scene,pick,over,locate)}
  }catch(err){console.warn('Overhead renderer active',err)}
  if(!board){
   host.classList.add('flat')
@@ -117,11 +121,12 @@ export function table(pick:(n:number)=>void,pack:Pack){
     const shield=p?.guard?`<span aria-hidden="true" class="ward${braced?' braced':''}">${icon('shield')}${braced?icon('aim'):''}</span>`:''
     const facing=p?.facing?`<span aria-hidden="true" class="bearing ${p.owner}">${icon('north')}</span>`:''
     b.dataset.facing=p?.facing??''
-    const details=[pos(n),v.blocked.includes(n)?'Blocked':terrain,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),p?.guard&&'−1 next hit this round',braced&&'Braced +1 range',p?.facing&&'Facing '+compass[p.facing],ready&&(cell===n?'Ready selected':'Ready'),...labels,route].filter(Boolean)
+    const site=inactive(terrain)?'Inactive site':pack.rules.elimination&&terrain==='relay'?'Relay · +1 CP next round':terrain
+    const details=[pos(n),v.blocked.includes(n)?'Blocked':site,p&&'Seat '+p.owner,p&&pack.cards[p.card].name,p&&p.hp+' HP',p&&statuses(p),p?.guard&&'−1 next hit this round',braced&&'Braced +1 range',p?.facing&&'Facing '+compass[p.facing],ready&&(cell===n?'Ready selected':'Ready'),...labels,route].filter(Boolean)
     b.setAttribute('aria-label',details.join(' '))
     b.dataset.tip=details.join(' · ')
     b.innerHTML=(p?`<span class="hp ${p.owner} ${p.ready?'ready':''}">${ready?'<b>Ready</b>':p.ready?'<b class="diamond">◆</b>':''}${p.hp}${p.marked?'<span> ⊕</span>':''}${p.slowed||p.disrupted?'<span> !</span>':''}</span>`:'')+
-     (!board?`<span>${p?esc(p.card):v.blocked.includes(n)?'×':({floor:'',cover:'▱',objective:'◇',relay:'✦',wall:'▤'}[terrain])}</span>`:'')+
+     (!board?`<span>${p?esc(p.card):v.blocked.includes(n)?'×':({floor:'',cover:'▱',objective:'◇',relay:'✦',wall:'▤'}[scene.map.tiles[n]])}</span>`:'')+
      shield+facing+(badge?`<span aria-hidden="true" class="order-symbol">${badge}</span>`:'')
    })
    bearings()

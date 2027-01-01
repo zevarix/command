@@ -1,4 +1,5 @@
 import { aspectModifier } from './facing'
+import { hitPoints } from './rules/elimination'
 import { distance, objectives, paths, visible } from './geometry'
 import type { Action, Cell, Decision, Observation, Pack, Piece } from './types'
 
@@ -18,9 +19,10 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   const allies = pieces.filter(p => p.owner === self)
   const enemies = pieces.filter(p => p.owner !== self)
   const piece = (id: string) => pieces.find(p => p.id === id)!
-  const goals = objectives(map)
+  const goals = rules.elimination ? [] : objectives(map)
   const holds = (p: Piece) => goals.includes(p.cell) && cards[p.card].mov > 0
   const finalRound = view.round === rules.rounds
+  const lastScore = finalRound && !rules.elimination
   const obstacles = [...blocked, ...pieces.map(p => p.cell)]
   const dist = (a: Cell, b: Cell) => distance(map, a, b)
   const sight = (a: Cell, b: Cell) => visible(map, blocked, a, b)
@@ -30,7 +32,10 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     const their = Object.values(view.players).find(p => p.id !== self)!
     const ours = me.vp + allies.filter(holds).length
     const theirs = their.vp + enemies.filter(holds).length
-    if (ours > theirs && (finalRound || ours >= rules.goal)) {
+    const ahead = rules.elimination
+      ? finalRound && (allies.length - enemies.length || hitPoints(allies) - hitPoints(enemies)) > 0
+      : ours > theirs && (finalRound || ours >= rules.goal)
+    if (ahead) {
       return legal.find(a => a.kind === 'pass')!
     }
   }
@@ -67,7 +72,11 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
 
   // Long-range routing ignores temporary unit congestion. Legal moves below
   // already respect every occupied tile, wall, discount and movement penalty.
-  const lanes = goals.map(cell => {
+  // Hunt the nearest enemy in elimination. When the field is empty, stage
+  // near the relay for income instead of chasing unscored objectives.
+  const targets = !rules.elimination ? goals : enemies.length
+    ? enemies.map(p => p.cell) : objectives(map).filter(c => map.tiles[c] === 'relay')
+  const lanes = targets.map(cell => {
     const routes = paths(map, blocked, cell, map.tiles.length)
     const steps = (from: Cell) => from === cell ? 0 : routes.get(from)?.length ?? map.tiles.length
     return { cell, steps, holder: pieces.find(p => p.cell === cell) }
@@ -80,6 +89,12 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   }
 
   function position(cell: Cell, mov: number, actor?: Piece) {
+    if (rules.elimination) {
+      const nearest = Math.min(map.width + map.height, ...lanes.map(l => l.steps(cell)))
+      const support = map.tiles[cell] === 'relay' && !finalRound && mov ? 5 : 0
+      const cover = map.tiles[cell] === 'cover' ? 3 : 0
+      return 32 - nearest * 4 + support + cover - danger(cell) * 2
+    }
     if (goals.includes(cell) && mov) return 115 + (map.tiles[cell] === 'relay' && !finalRound ? 5 : 0)
     let best = -map.tiles.length * 5
     for (const lane of lanes) {
@@ -137,7 +152,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     // Avoid spending a whole turn on an uncontested guard that expires before
     // any enemy can act. Keep useful support activations available.
     if (!best && !danger(p.cell)) {
-      const supply = effect === 'generate' && p.charges && me.cp && !finalRound
+      const supply = effect === 'generate' && p.charges && me.cp && !lastScore
         && allies.length < rules.cap && allies.filter(a => cards[a.card].type === 'token').length < rules.tokenCap
       const assist = allies.some(a => dist(a.cell, p.cell) === 1 &&
         ((effect === 'repair' && a.hp < cards[a.card].hp) || (effect === 'protect' && danger(a.cell))))
@@ -151,7 +166,13 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     && allies.some(p => danger(p.cell) >= 2)
   function deployment(a: Action) {
     const c = cards[a.card!]
-    if (finalRound && !goals.includes(a.cell!)) return -1
+    if (lastScore && !goals.includes(a.cell!)) return -1
+    if (rules.elimination && finalRound) {
+      // Material beats HP at the limit, so buy two bodies when possible.
+      const pair = allies.length + 1 < rules.cap && view.hand.some((id, i) =>
+        i !== view.hand.indexOf(c.id) && cards[id].type !== 'tactic' && cards[id].cost <= me.cp - c.cost)
+      return 28 + (pair ? 16 : 0) + c.hp + c.arm - danger(a.cell!) * 2
+    }
     if (!standard) return 20 + c.hp + position(a.cell!, c.mov) * 0.5
     const spare = me.cp - c.cost
     const pair = allies.length + 1 < rules.cap && view.hand.some((id, i) =>
@@ -159,8 +180,9 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     const mobility = c.mov ? c.mov * 4 + c.rng * 2 + c.atk * 3 : -7
     const crowded = c.type === 'structure' && allies.some(p => !cards[p.card].mov)
     const placement = position(a.cell!, c.mov) * (c.mov ? 0.8 : -0.15)
-    return 10 + placement + mobility + c.hp + 2 * c.arm - c.cost
+    const value = 10 + placement + mobility + c.hp + 2 * c.arm - c.cost
       + (pair ? 10 : 0) - (crowded ? 22 : 0) - (reserve && !spare ? 26 : 0)
+    return rules.elimination && !allies.length ? Math.max(1,value) : value
   }
 
   function heal(target: Piece) {
@@ -174,7 +196,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     if (c.effect === 'heal') return heal(piece(a.target!))
     if (c.effect === 'cargo') {
       const spot = position(a.cell!, cards[c.creates!].mov)
-      return finalRound && !goals.includes(a.cell!) ? -1 : 15 + spot
+      return lastScore && !goals.includes(a.cell!) ? -1 : 15 + spot
     }
     if (!standard) return -1
     if (c.effect === 'lockdown') {
@@ -259,7 +281,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
         const c = cards[p.card]
         switch (c.effect) {
           case 'repair': return heal(piece(a.target!))
-          case 'generate': return finalRound && !goals.includes(a.cell!) ? -1 : 24 + position(a.cell!, cards[c.creates!].mov)
+          case 'generate': return lastScore && !goals.includes(a.cell!) ? -1 : 24 + position(a.cell!, cards[c.creates!].mov)
           case 'protect': return 2 + 5 * danger(piece(a.target!).cell)
           case 'mark': return follow ? shot(p, p.cell, false, a.target) + 1 : 3
           case 'brace': return 2 + (follow ? shot(p, p.cell, true) : 0)

@@ -4,7 +4,7 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
@@ -12,11 +12,19 @@ For offline play, open the downloaded file in a desktop browser. It includes the
 
 ![The Breach Operator at C3 has two actions, even with just one command point. Blue tiles show available moves.](docs/relay-station-07.jpg)
 
+## Change the win condition
+
+Open **Game menu → Local skirmish → Victory rules** for either bundled duel. Choose a 1–30 VP target and a 1–20 round limit, or try **Elimination**. In Elimination, remove the enemy force by round end after both sides have deployed. Two consecutive passes end a round. A player with no pieces can still regroup if they have reinforcements but lack CP or need a draw. At the round limit, most surviving pieces wins. Break ties by total HP, then draw. Troops, drones and structures count. The relay still supplies CP, and sites award no VP.
+
+On a finished duel, choose **Customize rematch** to try new rules with the same deal. A mission rematch keeps the squad and starts a separate practice skirmish. The original mission result stays in the campaign archive. Online and local rooms use standard rules.
+
 ## Connected Command
 
-**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.6/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
+**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
 
-Rooms use an overhead board. The 3D game in Pages and Command.html keeps its own offline saves. All browser play is unranked. The local host opens no public queue.
+Both players get a 3D view facing their own side, with an overhead grid available at any time. Restart the local host in the same operating system account to recover a room. Five-minute deadlines keep running. [Local recovery](docs/recovery.md)
+
+[Private online pilot](docs/pilot.md) supports invited accounts during controlled tests. Public internet matchmaking is closed. The regular game and local rooms require no account or remote service. All play is unranked.
 
 - [Capacity](docs/capacity.md) measures four simultaneous games and closes admission when the available budget falls short.
 - [Controller comparison](docs/controllers.md) runs Tactical and Rush through the same local API on matched shuffles. Try `npm run controllers -- 25 275`. Keep the output private.

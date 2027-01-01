@@ -22,7 +22,10 @@ function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean){
   case 'guard':return ['shield',cost,guard]
   case 'move':return ['move',cost,'Move to '+pos(a.cell!)+' once this turn.']
   case 'finish':return ['finish','','Give up any remaining AP. '+(facing?'Choose a facing before handing over.':'Your opponent acts next.')]
-  case 'pass':return end?['flag','','Second pass. Score occupied sites and switch who goes first next round.']:['pass','','Give your opponent a turn. If they pass too, held sites score.']
+  case 'pass':return pack.rules.elimination?
+    end?['flag','','Second pass. Check for elimination and change initiative. At the round cap, most pieces wins, then most HP.']:
+      ['pass','','Give your opponent a turn. If they pass too, check for elimination.']:
+    end?['flag','','Second pass. Score occupied sites and switch who goes first next round.']:['pass','','Give your opponent a turn. If they pass too, held sites score.']
   case 'decline':return ['decline','0 CP','Take '+a.damage+' damage. Keep your card and your reaction.']
   case 'react':return ['shield',a.card?cost:'0 CP','Take '+a.damage+' damage. Uses your one reaction this round.'+(a.card?' Discards this card.':'')]
   case 'tactic':return [pack.cards[a.card!].effect==='heal'?'repair':'bolt',cost,pack.cards[a.card!].text]

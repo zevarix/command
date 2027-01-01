@@ -233,3 +233,43 @@ footer button {padding:6px 12px; font-size:14px; min-height:38px}
   .card b {font-size:16px}
   .picker select {padding-inline:5px; font-size:14px}
 }
+
+/* Keep seat colors aligned with the miniatures and home rails in both views. */
+.duel[data-seat=B] .ally {--tint:var(--amber)}
+.duel[data-seat=B] .foe {--tint:var(--cyan)}
+.duel .phase.reaction {--tint:var(--gold)}
+.view-tools {display:flex; gap:5px; align-items:center; justify-content:center; margin-top:12px}
+.view-tools button {padding:0; min-height:40px; width:42px; color:var(--ink)}
+.view-tools button.switch-view {width:auto; padding:0 11px; font-size:15px; color:var(--cyan); white-space:nowrap}
+.view-tools button[hidden],.view-status:empty,.field:not(.perspective) [data-camera] {display:none}
+.readout {margin-top:7px; text-align:center; color:#adcbdd; min-height:2.7em; font-size:14px}
+.field.perspective {max-width:none}
+.perspective .stage {position:relative; isolation:isolate; height:clamp(365px,calc(100vh - 338px),604px);
+  background:radial-gradient(ellipse,#2b527957,transparent 72%)}
+[data-room-input] {position:absolute; inset:0; touch-action:none; user-select:none; -webkit-touch-callout:none; overflow:clip}
+.perspective .board {position:absolute; inset:0; display:block; pointer-events:none; background:none; border:0; padding:0; box-shadow:none}
+.perspective .board .cell {position:absolute; pointer-events:auto; width:calc(.56 * var(--size)); height:calc(.4 * var(--size));
+  transform:translate(-50%,-50%); background:none; border:0; box-shadow:none; outline:0; touch-action:none}
+.perspective .board .cell:disabled {pointer-events:none}
+.perspective .board .cell:focus-visible {outline:2px solid white; outline-offset:2px; box-shadow:0 0 0 5px #040d1a}
+.perspective .cell>* {pointer-events:none}
+.perspective .cell :is(.beacon,.pawn),.perspective .cell:after,.perspective .cell:not([data-piece]) .crosshair,
+.perspective .cell:not(.target) small,.perspective .cell[data-piece] small {display:none}
+.perspective .cell.target:not([data-piece]) small {top:76%; left:50%; transform:translateX(-50%);
+  font-size:clamp(9px,22cqw,12px); background:#031323db; color:white; padding:0 3px; border-radius:3px}
+.perspective .tag {bottom:auto; top:80%; right:auto; transform:translate(-50%,-35%); left:50%; width:max-content;
+  background:#051220; box-shadow:0 2px 4px #0009; font:700 clamp(11px,32cqw,15px)/1.17 var(--title)}
+.perspective .tag span {display:none}
+.perspective .danger .tag {background:#752820; color:white}
+.perspective .ready {top:75%; right:0; width:clamp(5px,18cqw,10px); height:auto; aspect-ratio:1; border:1px solid #03352e}
+.perspective .guard {top:0; right:85%; border-radius:5px}
+.perspective .guard .ico {width:clamp(11px,35cqw,19px); height:clamp(11px,35cqw,19px)}
+.perspective .cell[data-piece] .crosshair {top:0; right:-35%; border:1px solid}
+.perspective .cell[data-piece] .crosshair .ico {width:clamp(12px,40cqw,18px); height:clamp(12px,40cqw,18px)}
+@media(max-width:820px) {
+  .field.perspective {max-width:570px}
+  .perspective .stage {height:auto; aspect-ratio:1.08}
+  .view-tools {gap:3px; margin-top:6px}
+  .view-tools button {min-height:44px; width:44px}
+  .readout {font-size:13px}
+}

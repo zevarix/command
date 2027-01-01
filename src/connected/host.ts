@@ -10,8 +10,10 @@ const mime:Record<string,string>={html:'text/html; charset=utf-8',js:'text/javas
 const policy="default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self' blob: data:"
 const maxPollMs=15_000
 
-export async function startHost(options:HostOptions & {port?:number}={}) {
-  const rooms=new Rooms(options)
+export async function startHost(options:HostOptions & {port?:number; database?:string}={}) {
+  const store=options.database===undefined?undefined:
+    (await import('./storage')).persistentRooms(options.database,options)
+  const rooms=store??new Rooms(options)
   const polls=new Map<ServerResponse,{token:string;stamp:string;until:number}>()
   const meter={requests:0,responses:0,bodyBytes:0,wireBytes:0,peakPolls:0}
   let cookie='', origin=''
@@ -34,7 +36,12 @@ export async function startHost(options:HostOptions & {port?:number}={}) {
     else json(res,500,{error:'Room temporarily unavailable.'})
   }
   function flush(){
-    rooms.sweep()
+    if(!polls.size)return
+    try{rooms.sweep()}catch{
+      for(const res of polls.keys())error(res,new RoomError(503,'Private room storage unavailable.'))
+      polls.clear()
+      return
+    }
     for(const [res,p] of polls){
       try{
         const changed=rooms.stamp(p.token)!==p.stamp
@@ -47,7 +54,10 @@ export async function startHost(options:HostOptions & {port?:number}={}) {
   }
   function identity(req:IncomingMessage) {
     const found=(req.headers.cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookie+'='))
-    return found.length===1?found[0].slice(cookie.length+1):''
+    const bearer=found.length===1?found[0].slice(cookie.length+1):''
+    // The local browser uses a random 32-byte cookie. Never accept the
+    // internal identities issued to a trusted account adapter as cookies.
+    return /^[A-Za-z0-9_-]{43}$/.test(bearer)?bearer:''
   }
   async function assets(path:string,res:ServerResponse) {
     const offline=path.startsWith('/offline/')
@@ -129,8 +139,10 @@ export async function startHost(options:HostOptions & {port?:number}={}) {
     (req,res)=>{handle(req,res).catch(e=>error(res,e))})
   server.maxConnections=64
   server.setTimeout(22_000)
-  server.listen(options.port??0,'127.0.0.1')
-  await once(server,'listening')
+  try{
+    server.listen(options.port??0,'127.0.0.1')
+    await once(server,'listening')
+  }catch(e){store?.close();throw e}
   const addr=server.address()
   if(!addr||typeof addr==='string')throw Error('Missing local address')
   origin='http://127.0.0.1:'+addr.port
@@ -142,6 +154,6 @@ export async function startHost(options:HostOptions & {port?:number}={}) {
     const closed=once(server,'close')
     server.close()
     server.closeAllConnections()
-    await closed
+    try{await closed}finally{store?.close()}
   }}
 }

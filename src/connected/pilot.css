@@ -1,0 +1,7 @@
+.pilot .picker {display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:clamp(20px,4vw,38px)}
+.pilot .picker input {text-transform:none; font-size:16px}
+.pilot .picker label {margin-bottom:-8px}
+.pilot .picker p {font-size:16px; max-width:52ch}
+.pilot .picker [role=status] {color:var(--gold)}
+.pilot a.primary {border-radius:5px; text-decoration:none; min-height:46px; padding:8px 18px; justify-self:start}
+header button[hidden] {display:none}

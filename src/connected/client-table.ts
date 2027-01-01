@@ -8,9 +8,13 @@ import { orderButton } from '../order-buttons'
 import { defenseButton } from '../defense'
 import { mapOrder } from '../map-orders'
 import type { Command, RoomState } from './wire'
+import { RoomScene, cameraTools } from './client-3d'
 
 const packs = [standardPack, loadManifest(second)]
-const portrait = (card: Card) => card.art ? '/offline/art/' + card.id + '.jpg' : emblem(card)
+function portrait(card: Card) {
+  const artRoot = document.querySelector('meta[name="command-pilot"]') ? '../art/' : '/offline/art/'
+  return card.art ? artRoot + card.id + '.jpg' : emblem(card)
+}
 const tileOrder = (a: Action) => ['move','attack','deploy','tactic'].includes(a.kind) ||
   (a.kind === 'ability' && a.label !== 'Brace')
 
@@ -114,12 +118,25 @@ function guide(state: RoomState, card?: Card, selected?: Piece) {
 }
 
 export class Duel {
+  private readonly scene = new RoomScene()
   private revision = ''
   private card?: string
   private unit?: string
   private focus?: Piece
   private options: Action[] = []
   private target?: number
+
+  mount(main: HTMLElement, state: RoomState) {
+    const area = main.querySelector<HTMLElement>('.field')
+    if (!state.view || !area) {
+      this.scene.clear()
+      this.focus = this.unit = this.card = this.target = undefined
+      this.options = []
+      this.revision = ''
+      return
+    }
+    this.scene.mount(area, state.room!, pack, state.view, this.options.filter(tileOrder))
+  }
 
   render(state: RoomState) {
     const v = state.view
@@ -168,7 +185,8 @@ export class Duel {
       <div class="battle">
         <section class="field"><div class="mapline"><b>${esc(sceneTitle)}</b>
           <span>◇ Hold sites &nbsp;·&nbsp; First to ${pack.rules.goal} VP</span></div>
-          <div class="board" style="--width:${width}" role="group" aria-label="Battlefield">${board.join('')}</div>
+          <div class="stage"><div class="board" style="--width:${width}" role="group" aria-label="Battlefield">${board.join('')}</div></div>
+          ${cameraTools()}
         </section>
         <section class="console">
           <div class="orders">

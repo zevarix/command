@@ -5,6 +5,7 @@ import {assertCustom,loadManifest,type Manifest} from './manifest'
 import {campaignPack} from './campaign'
 import type {Transcript} from './replay'
 import { directionalPack } from './facing'
+import {restoreSkirmish} from './victory'
 import type { Pack } from './types'
 
 export type Mode='human'|'easy'|'standard'
@@ -36,6 +37,10 @@ export function matchPack(rulesKey:string,id=packId(standardPack),custom?:Manife
   if(rulesKey===key(base))return base
   const directional=directionalPack(base)
   if(rulesKey===key(directional))return directional
+  if(!custom){
+   const variant=restoreSkirmish(base,rulesKey)
+   if(variant)return variant
+  }
  }
  throw Error('Incompatible recording. Open with the matching pack and rules version.')
 }

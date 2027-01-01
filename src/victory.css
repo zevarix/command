@@ -1,0 +1,29 @@
+.win-rules {min-width:0; margin:14px 0; padding:10px 12px; border:1px solid #466278; border-radius:7px; background:#081724}
+.win-rules legend {color:var(--gold); font:600 19px var(--title); padding:0 6px}
+.win-rules>div {display:flex; align-items:end; gap:8px; flex-wrap:wrap}
+.win-rules label {flex:1; min-width:66px; color:#b2cbdd; font-size:14px}
+.win-rules label:first-child {flex:2; min-width:148px}
+.win-rules :is(select,input) {display:block; margin-top:5px; width:100%; min-height:42px; padding:7px; font-size:16px; color:white}
+.win-rules button {font-size:14px; min-height:42px; padding:6px 9px; gap:4px}
+#panel .win-rules p {margin:10px 0 0; line-height:1.36; font-size:14px}
+.victory-info h2 {margin-top:6px}
+.victory-info div {display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between}
+.victory-info b {color:var(--tint)}
+#hud .round {border:0; padding:0; background:none; border-radius:2px}
+#hud .round b {font-weight:600}
+.round .victory-label {color:var(--gold); letter-spacing:0; font-size:11px}
+#hud button.round:hover .victory-label {text-decoration:underline}
+#veil:not(:empty)>div {overflow:auto}
+#veil p {margin-top:8px}
+#veil .result-forces {color:var(--gold); font-weight:600}
+@media(max-width:760px),(max-height:610px){
+ .round .victory-label {font-size:9px}
+ #hud .round {gap:0}
+ #hud .round b {line-height:1}
+}
+@media(max-width:490px) {
+ .win-rules label:first-child {flex-basis:100%}
+ .win-rules {padding:8px}
+ .win-rules>div {gap:6px}
+ .win-rules button {padding-inline:7px}
+}

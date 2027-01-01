@@ -17,7 +17,7 @@ jobs:
   duel:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,6 +28,8 @@ jobs:
           package-manager-cache: false
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - name: Exercise private room transactions in isolated PostgreSQL
+        run: python3 scripts/test-online-db.py
       - run: npm run build
       - name: Room capacity and portable host
         run: |
