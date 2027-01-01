@@ -116,7 +116,7 @@ export class Board {
     const key = p.owner + '-' + p.card
     let template = this.models.get(key)
     if (!template) {
-      template = miniature(this.pack.cards[p.card], p.owner)
+      template = miniature(this.pack.cards[p.card], p.owner, !!this.pack.presentation)
       template.userData.model = key
       this.models.set(key, template)
     }
@@ -267,6 +267,7 @@ export class Board {
     }
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.redrawScene)
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
 }

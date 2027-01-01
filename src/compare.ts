@@ -1,9 +1,9 @@
-import {matchPack} from './autosave'
+import type {Pack} from './types'
 import {objectives} from './geometry'
 import {pack} from './pack'
 import {Match,type Transcript} from './replay'
 import {mobile} from './rules/choices'
-import {$,close,dialog,esc,pos} from './ui'
+import {$,close,dialog,esc} from './ui'
 import cover from '../tests/fixtures/relay-07.json' with {type:'json'}
 import decline from '../tests/fixtures/relay-07-decline.json' with {type:'json'}
 
@@ -11,12 +11,17 @@ export function examplePair():[Match,Match]{
   return [Match.load(pack,cover as Transcript),Match.load(pack,decline as Transcript)]
 }
 
-const sites=objectives(pack.map)
-const relay=sites.find(cell=>pack.map.tiles[cell]==='relay')!
+function locations(pack:Pack){
+  const sites=objectives(pack.map)
+  const relay=sites.find(cell=>pack.map.tiles[cell]==='relay')??sites[0]
+  const pos=(n:number)=>String.fromCharCode(65+n%pack.map.width)+(Math.floor(n/pack.map.width)+1)
+  return {sites,relay,pos}
+}
 
 // Keep just the visible board, public totals and decision boundary. Never pass
 // either recording's hand, deck order or hidden draws to the dialog.
-function frame(game:Match,revision:number){
+function frame(game:Match,revision:number,pack:Pack){
+  const {sites,pos}=locations(pack)
   const v=game.at(revision,'spectator')
   const seats=Object.fromEntries(Object.values(v.players).map(p=>[p.id,{
     cp:p.cp,vp:p.vp,hp:v.pieces.reduce((sum,u)=>sum+(u.owner===p.id?u.hp:0),0)
@@ -29,7 +34,8 @@ function frame(game:Match,revision:number){
 }
 type Frame=ReturnType<typeof frame>
 
-function line(game:Match,tape:Transcript,common:number){
+function line(game:Match,tape:Transcript,common:number,pack:Pack){
+  const {relay}=locations(pack)
   const relayScores={A:0,B:0}
   for(let i=common;i<game.length;i++){
     if(!tape.steps[i].events.some(e=>e.kind==='score'&&e.cell===relay))continue
@@ -38,8 +44,8 @@ function line(game:Match,tape:Transcript,common:number){
   }
   return {
     action:tape.steps[common]?.events[0]?.text,
-    after:frame(game,Math.min(common+1,game.length)),
-    latest:frame(game,game.length),
+    after:frame(game,Math.min(common+1,game.length),pack),
+    latest:frame(game,game.length,pack),
     relayScores
   }
 }
@@ -49,7 +55,7 @@ function line(game:Match,tape:Transcript,common:number){
 // an identical position nor when play actually diverged.
 export function compare(original:Match,branch:Match){
   const a=original.exportPrivate(),b=branch.exportPrivate()
-  const rules=matchPack(a.rules)
+  const rules=original.contentPack()
   const left=Match.load(rules,a),right=Match.load(rules,b)
   if(a.initial!==b.initial||a.setup.seed!==b.setup.seed||a.setup.first!==b.setup.first||
       a.setup.seats.some((s,i)=>s.deck!==b.setup.seats[i].deck)){
@@ -62,8 +68,8 @@ export function compare(original:Match,branch:Match){
     common++
   }
   return {
-    common,before:frame(left,common),last:a.steps[common-1]?.events.at(-1)?.text,
-    original:line(left,a,common),branch:line(right,b,common)
+    common,before:frame(left,common,rules),last:a.steps[common-1]?.events.at(-1)?.text,
+    original:line(left,a,common,rules),branch:line(right,b,common,rules)
   }
 }
 type Comparison=ReturnType<typeof compare>
@@ -76,7 +82,8 @@ function resultCard(label:string,line:Comparison['original']){
     <div><strong>${seats.A.vp}–${seats.B.vp}</strong><span>${esc(verdict)} · R${round}</span></div>
     <small>Decision ${after.revision} → ${latest.revision}</small></section>`
 }
-function impact(data:Comparison){
+function impact(data:Comparison,pack:Pack){
+  const {relay,pos}=locations(pack)
   const {original:a,branch:b}=data
   if(!a.action&&!b.action)return 'Both recordings contain exactly the same orders.'
   if(!a.action||!b.action)return 'One recording stops here. No different order has been played yet.'
@@ -90,7 +97,8 @@ function impact(data:Comparison){
   return 'VP from '+pos(relay)+' after the split · Original '+points(x)+' · Branch '+points(y)+'.'
 }
 
-function table(data:Comparison,stage:'after'|'latest'){
+function table(data:Comparison,stage:'after'|'latest',pack:Pack){
+  const {sites,pos,relay}=locations(pack)
   const {before,original,branch}=data
   const frames=[before,original[stage],branch[stage]]
   const row=(title:string,read:(f:Frame)=>string)=>`<tr><th scope="row">${esc(title)}</th>${frames.map(f=>'<td>'+esc(read(f))+'</td>').join('')}</tr>`
@@ -115,18 +123,18 @@ function table(data:Comparison,stage:'after'|'latest'){
 }
 
 export function showComparison(original:Match,branch:Match,retry?:(common:number)=>void,returnToOriginal?:(common:number)=>void){
-  const data=compare(original,branch)
+  const data=compare(original,branch),content=original.contentPack()
   const {before,common}=data
   dialog('Compare branches',`<div class="comparison">
     <small>Last shared decision ${common} · Round ${before.round}</small>
     <p>${esc(data.last??'Same opening position')}</p>
     <div class="compare-results">${resultCard('Original',data.original)}${resultCard('Branch',data.branch)}</div>
-    <p>${esc(impact(data))}</p>
+    <p>${esc(impact(data,content))}</p>
     <div class="compare-switch" role="group" aria-label="Positions to compare">
       <button data-compare="after" aria-pressed="true">After next order</button>
       <button data-compare="latest" aria-pressed="false">Latest positions</button>
     </div>
-    <div data-compare-grid aria-live="polite">${table(data,'after')}</div>
+    <div data-compare-grid aria-live="polite">${table(data,'after',content)}</div>
     <footer>${retry&&!before.outcome?`<button data-compare="retry" class="primary">Branch again at ${common}</button>`:''}
     ${returnToOriginal?'<button data-compare="original">View original</button>':''}</footer>
   </div>`)
@@ -136,7 +144,7 @@ export function showComparison(original:Match,branch:Match,retry?:(common:number
     button(stage)!.onclick=()=>{
       button('after')!.setAttribute('aria-pressed',String(stage==='after'))
       button('latest')!.setAttribute('aria-pressed',String(stage==='latest'))
-      panel.querySelector('[data-compare-grid]')!.innerHTML=table(data,stage)
+      panel.querySelector('[data-compare-grid]')!.innerHTML=table(data,stage,content)
     }
   }
   function wire(name:string,action?:(common:number)=>void){

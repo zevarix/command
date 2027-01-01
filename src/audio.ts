@@ -56,6 +56,7 @@ export class Mixer{
  #failed=new Set<Asset>()
  #blocked=false
  #private=false
+ #theme=true
  #changed:()=>void
  constructor(changed:()=>void){
   this.#changed=changed
@@ -73,6 +74,7 @@ export class Mixer{
  get status(){
   if(this.#blocked)return 'Sound unavailable · Try again'
   if(!this.prefs.on)return 'Muted'
+  if(!this.#theme)return this.prefs.effects?'Effects only · No score in pack':'No score in pack'
   if(!this.prefs.music)return this.prefs.effects?'Effects only':'Volumes at zero'
   if(this.#failed.has(this.#track)||this.#failed.has('effects'))return 'Audio unavailable · Toggle to retry'
   return this.#track==='array'?'The Quiet Array':'Burn Window'
@@ -143,7 +145,13 @@ export class Mixer{
   if(channel==='effects'&&!n)this.stopEffects()
   this.#store()
  }
- follow(round:number,privateHand=false){
+ follow(round:number,privateHand=false,theme=true){
+  if(this.#theme!==theme){
+   this.#theme=theme
+   if(!theme)this.#fadeOut(.1)
+   else if(this.#track===scoreFor(round))this.#score()
+   this.#changed()
+  }
   this.#private=privateHand
   const name=scoreFor(round)
   if(name===this.#track)return
@@ -166,7 +174,7 @@ export class Mixer{
  }
  #score(){
   const ticket=++this.#request
-  if(!this.#audio||!this.prefs.on||!this.prefs.music||this.#voice?.name===this.#track)return
+  if(!this.#theme||!this.#audio||!this.prefs.on||!this.prefs.music||this.#voice?.name===this.#track)return
   const {ctx,music}=this.#audio,name=this.#track
   void this.#load(name).then(buffer=>{
    if(ticket!==this.#request||document.hidden)return

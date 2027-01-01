@@ -15,21 +15,27 @@ import './compare.css'
 import {showComparison,examplePair} from './compare'
 import {Practice} from './practice'
 import {trainingUI, chooseLesson, rememberDrill, lastDrill} from './training'
-import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,art } from './ui'
-import { standardPack, setup, names } from './pack'
+import { $,icon,tool,cardFace,showManual,inspect,dialog,close,pos,mark,esc,pad,faceArt } from './ui'
+import { standardPack, setup, foundations } from './pack'
+import { present, names, sceneTitle, factionClass } from './presentation'
+import { openWorkshop, readDraft } from './workshop'
+import { loadManifest } from './manifest'
+import { openTeams } from './teams-view'
+import { openCampaign } from './campaign-view'
+import { recordMission, missionName } from './campaign'
 import { Match } from './replay'
-import { Autosave, matchPack, saveKey, type Mode, type Modes } from './autosave'
+import { Autosave, cloudbreak, embedded, openRecording, portableRecording, saveKey, type Mode, type Modes } from './autosave'
 import { Mixer } from './audio'
 import { cuesFor } from './cues'
 import { choose } from './bot'
 import { table } from './table'
-import type { Action, Observation, Seat } from './types'
+import type { Action, Observation, Seat, Pack } from './types'
 
 const hideOrderTip=orderTips()
 let pack=standardPack
 const autosave=new Autosave()
 const panel=$('panel') as HTMLDialogElement
-const map=table(pick)
+let viewPack:Pack|undefined, map:ReturnType<typeof table>
 function shuffleSeed(previous?:number){
  const n=crypto.getRandomValues(new Uint32Array(1))[0]
  return n===previous?(n+1)>>>0:n
@@ -49,14 +55,28 @@ const canPlay=()=>live()&&!hidden&&modes[game.decision]==='human'
 const hotseat=()=>Object.values(modes).every(m=>m==='human')
 const piece=(id?:string)=>v.pieces.find(p=>p.id===id)
 const here=(n:number|null)=>v.pieces.find(p=>p.cell===n)
-const title=(seat:string)=>names[v.players[seat].deck]
-const roundName=()=>game.branch?'Unranked branch':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
+const title=(seat:string)=>esc(names[v.players[seat].deck])
+const roundName=()=>game.branch?'Unranked branch':missionName(pack)?'Broken Orbit':pack.id.startsWith('custom.')?'Workshop · Unranked':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
 const actionBtn=(a:Action,label=a.label,style='',key='')=>
  orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0,
   !!v.pieces.find(p=>p.id===v.activation?.piece)?.facing)
 const button=(key:string,label:string,style='')=>`<button class="${style}" data-do="${key}">${label}</button>`
 const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
-$('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
+function useBoard(content:Pack){
+ if(viewPack===content)return
+ const mission=missionName(content)
+ present(content,mission)
+ if(!viewPack||JSON.stringify([content.map,content.cards,!!content.presentation])!==JSON.stringify([viewPack.map,viewPack.cards,!!viewPack.presentation])){
+  map?.destroy()
+  map=table(pick,content)
+  $('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
+ }
+ viewPack=content
+ $('game').dataset.pack=content.id
+ const name=content.presentation?.title??foundations.title
+ document.querySelector('.identity small')!.textContent=name
+ document.title=name+' · Command'
+}
 function soundUI(){
  const on=mixer.prefs.on
  for(const b of document.querySelectorAll<HTMLButtonElement>('[data-do=sound],[data-do=quick-sound]')){
@@ -75,7 +95,7 @@ function mixerPanel(){
  const sliders=(['music','effects'] as const).map(key=>
   `<label>${key==='music'?'Music':'Effects'}<input type="range" min="0" max="100" value="${mixer.prefs[key]}" data-audio="${key}" aria-label="${key==='music'?'Music volume':'Effects volume'}"><output data-volume="${key}"></output></label>`).join('')
  return `<section class="mixer" aria-label="Audio">
-  <div><div><small>Relay Station · Audio</small><strong id="track-title" aria-live="polite"></strong></div>${tool('sound','mute','Sound off',true)}</div>
+  <div><div><small>${esc(sceneTitle)} · Audio</small><strong id="track-title" aria-live="polite"></strong></div>${tool('sound','mute','Sound off',true)}</div>
   <div>${sliders}</div></section>`
 }
 function sky(){
@@ -114,6 +134,9 @@ function checkpoint(){
  if(practice)return
  const problem=autosave.problem
  autosave.write({game,modes,original})
+ if(game.result&&missionName(pack)&&!autosave.problem){
+  try{recordMission(game)}catch{notify('Mission archive unavailable · Save a private replay')}
+ }
  if(autosave.problem!==problem)notify(autosave.problem?'Autosave off · Check Game menu':'Autosave restored')
  if(!problem&&!autosave.problem&&game.length===1)notify('Saved in this browser')
 }
@@ -264,6 +287,8 @@ function drillView(p:Practice){
  map.render(v,focus,options,[],false)
 }
 function draw(implicit=false){
+ const shown=practice?standardPack:pack
+ useBoard(shown)
  hideOrderTip()
  if(practice)drillView(practice)
  else{
@@ -274,9 +299,9 @@ function draw(implicit=false){
  $('game').dataset.revision=String(v.revision)
  $('game').dataset.round=String(v.round)
  $('game').dataset.seat=v.decision
- $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / 08</span></b></div>`+seatHUD('B')
+ $('hud').innerHTML=seatHUD('A')+`<div class="round"><small>Round</small><b>${pad(v.round)}<span> / ${pad(shown.rules.rounds)}</span></b></div>`+seatHUD('B')
  $('navbuttons').innerHTML=tool('manual','book','Field manual',true)+tool('log','history','Match log')+tool('quick-sound','mute','Sound off')+tool('menu','menu','Game menu')
- mixer.follow(v.round,hidden)
+ mixer.follow(v.round,hidden,(shown.presentation??foundations).audio==='relay')
  soundUI()
  const facingUnit=!!v.pieces.find(p=>p.id===v.activation?.piece)?.facing
  if(practice){
@@ -315,11 +340,11 @@ function draw(implicit=false){
  let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
  $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
- $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>Relay Station <span>07</span></h1>
+ $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
-    `<div class="mission"><small>Mission</small><h2>Control the relays</h2><p>Hold a gold tile at round end for <b>1 VP</b>. The center also grants <b>+1 CP</b> next round.</p><p>Reach 8 VP or lead after 8 rounds.</p></div>`}
+    `<div class="mission"><small>Mission</small><h2>Control the sites</h2><p>Hold a gold tile at round end for <b>1 VP</b>.${pack.map.tiles.includes('relay')?' The relay also grants <b>+1 CP</b> next round.':''}</p><p>Reach ${pack.rules.goal} VP or lead after ${pack.rules.rounds} rounds.</p></div>`}
   ${tool('lessons','flag','Practice',true)}`
- $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>First to 8 VP</h2>
+ $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>First to ${pack.rules.goal} VP</h2>
   <div class="sites">${pack.map.tiles.map((t,n)=>['objective','relay'].includes(t)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
   <p>Each held site scores 1 VP at round end.</p></div>
   <div class="recent"><button data-do="log">${icon('log')} Battle log</button>
@@ -330,8 +355,8 @@ function draw(implicit=false){
  hand.innerHTML=v.hand.map((id,i)=>{
   const c=pack.cards[id]
   const status=active&&v.activation&&!v.pending?'In hand':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
-  return `<button data-hand="${i}" data-playable="${playable.has(id)}" aria-label="${esc(c.name)} · ${c.cost} CP · ${status}" aria-pressed="${cardIndex===i}" class="handcard ${c.faction} ${c.cost>my.cp?'costly':''}" style="--offset:${i-(v.hand.length-1)/2}">
-   <img src="${art(c.art)}" alt=""><em class="price">${c.cost}</em><div class="cardtitle"><small>${mark(c.faction)}${status}</small><b>${esc(c.name)}</b></div></button>`
+  return `<button data-hand="${i}" data-playable="${playable.has(id)}" aria-label="${esc(c.name)} · ${c.cost} CP · ${status}" aria-pressed="${cardIndex===i}" class="handcard ${factionClass(c.faction)} ${c.cost>my.cp?'costly':''}" style="--offset:${i-(v.hand.length-1)/2}">
+   <img src="${faceArt(c)}" alt=""><em class="price">${c.cost}</em><div class="cardtitle"><small>${mark(c.faction)}${status}</small><b>${esc(c.name)}</b></div></button>`
  }).join('')||`<small>${hidden?'':'No cards in view'}</small>`
  hand.scrollLeft=scroll
  let prompt=msg??'Waiting for orders',buttons='',unitLabel='',cycleButton=''
@@ -459,7 +484,7 @@ function draw(implicit=false){
  $('orders').dataset.markup=orderMarkup
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
  game.result&&!viewing?`<div><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1><h2>${v.players.A.vp} – ${v.players.B.vp}</h2>
- ${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
+ ${missionName(pack)?button('campaign','Mission report','primary'):''}${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
  for(const id of ['table','console','navbuttons'])$(id).inert=hidden||!!game.result&&!viewing
  if(!hidden)autosave.remember({tile,selected,cardIndex,replay})
@@ -472,7 +497,7 @@ function seek(n:number){
 function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=false){
  mixer.stopEffects()
  original=parent
- pack=matchPack(m.exportPrivate().rules)
+ pack=m.contentPack()
  game=m;modes=controllers;hidden=shield&&hotseat()&&!game.result;perspective='A';replay=null;running=false;tile=null;cardIndex=null;selected=null
  nextView()
  if(canPlay()&&!game.length)cardIndex=0
@@ -482,7 +507,7 @@ function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=fal
 function resume(){
  const saved=autosave.read()
  if(saved){
-  pack=matchPack(saved.game.exportPrivate().rules)
+  pack=saved.game.contentPack()
   game=saved.game;modes=saved.modes;original=saved.original
   hidden=hotseat()&&!game.result
   nextView()
@@ -521,7 +546,7 @@ function confirmChange(label:string,action:()=>void,clear=false){
 }
 function download(recovery=false){
  if(!recovery&&hotseat()&&live())return
- const tape=recovery?autosave.recovery():game.exportPrivate()
+ const tape=recovery?autosave.recovery():portableRecording(game.exportPrivate(),embedded(pack))
  if(!tape)return
  const url=URL.createObjectURL(new Blob([JSON.stringify(tape)],{type:'application/json'}))
  const a=document.createElement('a');a.href=url;a.download='Command-'+(recovery?'earlier':game.id)+'.private.json';a.click()
@@ -576,12 +601,26 @@ function menu(){
  const info=saveWarning()||(autosave.saved?'Refresh to resume. Use the shelf to keep more than one match.':'Your first order starts a new save. Refreshing before then will shuffle again.')
  const requirements=autosave.requirements()
  const settings=game.exportPrivate().setup
- const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
+ const packs=new Map<string,Pack>([[standardPack.id,standardPack],[cloudbreak.id,cloudbreak]])
+ const custom=embedded(pack)
+ if(custom)packs.set('current',loadManifest(custom))
+ const draft=readDraft()
+ if(draft&&(!custom||JSON.stringify(loadManifest(draft))!==JSON.stringify(packs.get('current'))))packs.set('draft',loadManifest(draft))
+ const initial=custom?'current':packs.has(pack.id)?pack.id:standardPack.id
+ const labels=Object.fromEntries(Array.from(packs,([k,p])=>[k,(p.presentation??foundations).title+(k==='current'?' · Playing':k==='draft'?' · Draft':'')]))
+ const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${esc(label)}</option>`).join('')}</select>`
  const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
  dialog('Game menu',`<section class="save-status ${autosave.problem?'warning':''}"><strong>${status}</strong><p>${esc(info)}</p>${requirements?'<p>Saved with '+esc(requirements)+'</p>':''}</section>
  ${mixerPanel()}
+ <div class="expeditions">
+  <button data-do="campaign">${icon('flag')}<b>Broken Orbit</b><small>Squad campaign</small></button>
+  <button data-do="teams">${icon('shield')}<b>Signal Run</b><small>2v2 &amp; Co-op</small></button>
+  <button data-do="workshop">${icon('top')}<b>Workshop</b><small>Cards &amp; maps</small></button>
+ </div>
  <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('shelf',icon('save')+' Save shelf')}</div>
- ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{response:names.response,security:names.security},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
+ <div class="menurow pack-picker"><b>Content pack</b>${select('pack',labels,initial)}</div>
+ <p id="pack-info"></p>
+ ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
  <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" min="0" max="4294967295" placeholder="Random" title="Leave blank for a fresh shuffle"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
  <p>Leave the seed blank to shuffle each game. ${hotseat()&&live()?'':'Current seed '+settings.seed+'.'}</p>
@@ -602,12 +641,26 @@ function menu(){
   control.onchange=()=>{if(channel==='effects')mixer.cue(['select'])}
  }
  const f=$('setup') as HTMLFormElement
+ const picker=f.querySelector<HTMLSelectElement>('[name=pack]')!
+ const pickPack=()=>{
+  const content=packs.get(picker.value)!
+  const ids=Object.keys(content.decks),meta=content.presentation??foundations
+  $('pack-info').textContent=meta.mapName+' · '+content.map.width+' × '+content.map.height+' · '+content.rules.goal+' VP · '+(content.id.startsWith('custom.')?'Custom, unranked':content.id===cloudbreak.id?'Experimental · Unranked':'Foundations')
+  settings.seats.forEach((seat,i)=>{
+   const control=f.querySelector<HTMLSelectElement>('[name=deck'+seat.id+']')!
+   control.replaceChildren(...ids.map(k=>new Option(meta.factions[k],k)))
+   control.value=picker.value===initial&&ids.includes(seat.deck)?seat.deck:ids[i]
+  })
+ }
+ picker.onchange=pickPack
+ pickPack()
  const settingsFor=(data:FormData)=>({A:data.get('seatA') as Mode,B:data.get('seatB') as Mode})
  f.querySelectorAll('button[data-do]').forEach(b=>b.setAttribute('type','button'))
  f.onsubmit=e=>{
   e.preventDefault()
   const d=new FormData(f)
-  const match=new Match(d.get('armor')==='facing'?directionalPack(standardPack):standardPack,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
+  const base=packs.get(picker.value)!
+  const match=new Match(d.get('armor')==='facing'?directionalPack(base):base,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
   confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
  $('open').onchange=async e=>{
@@ -616,7 +669,7 @@ function menu(){
   try{
    if(file.size>2_000_000)throw Error('Recording exceeds 2 MB')
    const tape=JSON.parse(await file.text())
-   const m=Match.load(matchPack(tape?.rules),tape)
+   const m=openRecording(tape)
    if(!f.isConnected)return
    const controllers=settingsFor(new FormData(f))
    confirmChange('Open recording',()=>{
@@ -630,7 +683,7 @@ document.addEventListener('click',e=>{
  const el=(e.target as HTMLElement).closest('button')
  if(!el)return
  const {do:key,hand,card,piece:id,action}=el.dataset
- if(hidden&&key!=='reveal')return
+ if(hidden&&key!=='reveal'&&key!=='close')return
  if(el.dataset.lessonId){beginPractice(new Practice(el.dataset.lessonId));return}
  if(el.dataset.drillAction){practiceOrder(el.dataset.drillAction);return}
  if(key==='example'){
@@ -677,6 +730,25 @@ document.addEventListener('click',e=>{
   case 'support':targetChoices(options.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self));break
   case 'splash':targetChoices(options.filter(a=>a.secondary&&a.cell===selected));break
   case 'menu':menu();break
+  case 'teams':{
+   // A separate group may take the device. Hide the current duel hand
+   // immediately and require its owner to reveal it on return.
+   if(hotseat()&&live()){hidden=true;draw()}
+   openTeams(hidden?close:menu);break
+  }
+  case 'campaign':openCampaign({game,back:menu,launch:(match,source,cursor)=>{
+   if(!autosave.check()||autosave.problem)throw Error('Restore browser saving in Game menu before starting a mission.')
+   if(game.length||game.branch||autosave.saved)shelf.keep({game,modes,original},replay)
+   const controllers:Modes={A:'human',B:'standard'}
+   autosave.write({game:match,modes:controllers,original:source})
+   if(autosave.problem)throw Error('Could not save the mission. Your current match is still open.')
+   restart(match,controllers,source,false)
+   if(cursor!==undefined)seek(cursor)
+  }});break
+  case 'workshop':openWorkshop(menu,content=>{
+   const m=new Match(content,setup(shuffleSeed(game.seed),Object.keys(content.decks),'A'))
+   confirmChange('Play custom pack',()=>restart(m,{A:'human',B:'standard'}))
+  });break
   case 'sound':case 'quick-sound':mixer.toggle();break
   case 'inspect':{
    const p=here(selected)??(cardIndex===null?piece(v.pending?.target??v.activation?.piece??start?.piece):undefined)
@@ -693,7 +765,7 @@ document.addEventListener('click',e=>{
   case 'recover':download(true);break
   case 'clear-save':confirmChange('Clear local save',()=>{
    if(!autosave.clear()){menu();return}
-   restart(new Match(pack,setup(shuffleSeed(game.seed),undefined,'A')),{A:'human',B:'standard'},undefined,false)
+   restart(new Match(standardPack,setup(shuffleSeed(game.seed),undefined,'A')),{A:'human',B:'standard'},undefined,false)
    notify('Local save cleared')
   },true);break
   case 'compare':if(original){

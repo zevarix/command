@@ -1,12 +1,16 @@
 import { Match, type Snapshot } from './replay'
 import { standardPack } from './pack'
+import {second} from './second-pack'
+import {assertCustom,loadManifest,type Manifest} from './manifest'
+import {campaignPack} from './campaign'
+import type {Transcript} from './replay'
 import { directionalPack } from './facing'
 import type { Pack } from './types'
 
 export type Mode='human'|'easy'|'standard'
 export type Modes=Record<string,Mode>
 export type Session={game:Match;modes:Modes;original?:Match}
-export type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot}
+export type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot;custom?:Manifest}
 type Focus={tile:number|null;selected:number|null;cardIndex:number|null;replay:number|null}
 type Slot=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 // Keep one slot across web builds. The engine verifies content and rules compatibility.
@@ -15,19 +19,54 @@ const focusKey=saveKey+'.focus'
 export const maxSize=4_100_000
 const validMode=(m:unknown)=>m==='human'||m==='easy'||m==='standard'
 
-const directional=directionalPack(standardPack)
+export const cloudbreak=loadManifest(second)
 const key=(p:Pack)=>p.rules.id+'@'+p.rules.version
-// A recording may select installed rules, never supply rules of its own.
-// Match.restore separately validates pack, map, content and every recorded order.
-export function matchPack(rulesKey:string):Pack{
- if(rulesKey===key(standardPack))return standardPack
- if(rulesKey===key(directional))return directional
- throw Error('Incompatible recording. Open with the matching rules version.')
+const packId=(p:Pack)=>p.id+'@'+p.version
+// Resolve a recording against a shipped pack or its own strictly checked
+// workshop data. Never substitute the current editor draft or accept code.
+export function matchPack(rulesKey:string,id=packId(standardPack),custom?:Manifest):Pack{
+ const mission=typeof rulesKey==='string'&&rulesKey.startsWith('command.duel.orbit.')?campaignPack(rulesKey):undefined
+ if(mission&&!custom&&packId(mission)===id)return mission
+ let base:Pack
+ if(custom!==undefined){
+  assertCustom(custom)
+  base=loadManifest(custom)
+ }else base=id===packId(cloudbreak)?cloudbreak:standardPack
+ if(packId(base)===id){
+  if(rulesKey===key(base))return base
+  const directional=directionalPack(base)
+  if(rulesKey===key(directional))return directional
+ }
+ throw Error('Incompatible recording. Open with the matching pack and rules version.')
+}
+export function resolveSave(data:Save){
+ const t=data.position.tape
+ return matchPack(t.rules,t.pack,data.custom)
+}
+export function embedded(pack:Pack):Manifest|undefined{
+ if(!pack.id.startsWith('custom.'))return
+ const {presentation,rules,...content}=pack
+ if(!presentation)throw Error('Missing custom presentation')
+ const {facing,...base}=rules
+ if(facing)base.id=base.id.replace(/\.facing$/,'')
+ const m={format:'command.pack/1',...content,...presentation,rules:base} as Manifest
+ assertCustom(m)
+ return m
+}
+type Bundle={format:'command.recording/1';custom:Manifest;tape:Transcript}
+export function portableRecording(tape:Transcript,custom?:Manifest):Transcript|Bundle{
+ return custom?{format:'command.recording/1',custom,tape}:tape
+}
+export function openRecording(data:Transcript|Bundle){
+ const bundled=data?.format==='command.recording/1'
+ const tape=bundled?data.tape:data
+ const pack=matchPack(tape?.rules,tape?.pack,bundled?data.custom:undefined)
+ return Match.load(pack,tape)
 }
 
 // Before deployment, both variants can have the same board hash. Retain the
 // original focus key for classic games and isolate the variant's tab state.
-const focusTip=({hash,tape}:Snapshot)=>tape.rules===key(standardPack)?hash:tape.rules+':'+hash
+const focusTip=({hash,tape}:Snapshot)=>tape.pack===packId(standardPack)&&tape.rules===key(standardPack)?hash:tape.content+':'+hash
 
 export function restore(pack:Pack,data:Save):Session{
  if(data?.format!=='command.autosave/1'||!validMode(data.modes?.A)||!validMode(data.modes?.B)||
@@ -43,7 +82,9 @@ export function restore(pack:Pack,data:Save):Session{
 }
 
 export function capture({game,modes,original}:Session):Save{
- return {format:'command.autosave/1',position:game.snapshot(),modes,original:original?.snapshot()}
+ const position=game.snapshot()
+ const custom=position.tape.pack.startsWith('custom.')?embedded(game.contentPack()):undefined
+ return {format:'command.autosave/1',position,modes,original:original?.snapshot(),...(custom?{custom}:{})}
 }
 
 export class Autosave {
@@ -60,7 +101,7 @@ export class Autosave {
   try{
    if(this.#last.length>maxSize)throw Error('Save too large')
    const data:Save=JSON.parse(this.#last)
-   const rules=pack===standardPack?matchPack(data.position.tape.rules):pack
+   const rules=pack===standardPack?resolveSave(data):pack
    const session=restore(rules,data)
    this.#tip=focusTip(data.position)
    return session
@@ -111,7 +152,7 @@ export class Autosave {
    const data:Save=JSON.parse(this.#last)
    if(data.format==='command.autosave/1'&&validMode(data.modes?.A)&&validMode(data.modes?.B)&&
      !(data.modes.A==='human'&&data.modes.B==='human')&&data.position?.tape?.format==='command.local/1')
-    return data.position.tape
+    return portableRecording(data.position.tape,data.custom)
   }catch{ /* A damaged slot can still be explicitly cleared. */ }
  }
  // Focus belongs to the tab. Scrubbing and comparing units never write a new match.

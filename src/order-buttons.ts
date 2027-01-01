@@ -1,5 +1,5 @@
 import {esc,icon,pos} from './ui'
-import {pack} from './pack'
+import {pack} from './presentation'
 import type {Action,Piece} from './types'
 import {aspect,aspectModifier} from './facing'
 

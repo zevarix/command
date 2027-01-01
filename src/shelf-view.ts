@@ -1,5 +1,5 @@
 import {Shelf,makeSlot,openSlot,parseEntry,compatible,label,locked,privateHand,type Row,type Entry} from './shelf'
-import {matchPack,type Session} from './autosave'
+import {resolveSave,type Session} from './autosave'
 import {Practice} from './practice'
 import { $,dialog,esc,icon } from './ui'
 
@@ -19,7 +19,8 @@ function detail(e:Entry){
 function entryMarkup(row:Row,i:number){
  const e=row.slot
  const readable=e&&compatible(e)
- const variant=readable&&matchPack(e.rules).rules.facing?'Directional armor · ':''
+ const pack=readable&&'save' in e.data?resolveSave(e.data.save):undefined
+ const variant=(pack?.presentation?pack.presentation.title+' · ':'')+(pack?.rules.facing?'Directional armor · ':'')
  const button=(key:string,name:string)=>`<button data-entry="${key}">${name}</button>`
  return `<article class="slot" data-index="${i}">
   <small>${e?esc(label(e)+' · '+variant+detail(e)):'Recovery'}${readable?'':' · Incompatible'}</small>

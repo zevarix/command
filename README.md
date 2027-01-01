@@ -4,7 +4,7 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.4/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.5/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
@@ -15,6 +15,17 @@ For offline play, open the downloaded file in a desktop browser. It includes the
 ## Practice
 
 Open **Game menu → Practice → Hold D4**. A Heavy Brute is about to hit your scout. Spend 1 CP on Cover Protocol or decline, then inspect the damage and relay control. Choose **Retry** to change the order and **Compare outcomes** to see where the example replays diverge. The remaining drills teach deployment, initiative and scoring. Exit returns to the waiting match. Reload in the same tab to resume a drill during solo play.
+
+## Packs and squads
+
+Open **Game menu** to choose a match. All four options work offline.
+
+- **Content pack → Cloudbreak** puts the Kite Couriers and Tide Fleet over Windward Span. Fly the 7 × 5 board to six VP. Try seed 2, A first and both seats set to Tactical. Watch the replay, scrub to decision 47 and choose **Take Command → Play seat A vs AI**. Decline the defense and see if you can still save the Harpoon Ace.
+- **[Broken Orbit](docs/campaign.md)** takes a squad of twelve named operators through three battles. Survivors improve. Losses carry over. Control of D4 at the end of The Switchyard decides which rescue route opens. Revisit a decision from the mission archive to play the other ending while keeping the original report.
+- **[Signal Run](docs/teams.md)** gives four pilots a compact tactical board with shared scoring and private support cards. Pass the device between four players, or take on the local AI with a teammate. Use **Signal Run → Resume** to continue a team game. It has its own local save.
+- **[Workshop](docs/pack-format.md)** starts with a separate copy of Cloudbreak. Paint terrain, choose the victory target and edit faction names. Under **Card editor**, duplicate a card to make a new design and give it an effect. Add copies under **Decks**. **Save draft** keeps one editable pack in this browser. **Export JSON** backs it up before you import another. **Play pack** starts a solo match. The saved draft is also available in the skirmish picker.
+
+Custom matches keep their original pack data in recordings, shelf copies and autosaves. Later edits cannot change those games. Share the exported pack to share a design. Recordings include private hands and future draws. The workshop accepts validated JSON up to 256 KiB, built-in effects and generated card faces. It cannot load scripts or external files. Each match draws from one pack. Cloudbreak and custom skirmishes are unranked.
 
 ## Your first match
 
@@ -32,7 +43,7 @@ Open **Game menu → Practice → Hold D4**. A Heavy Brute is about to hit your 
 
 New matches and rematches shuffle both decks. Leave **Seed** blank to shuffle, or enter the same number with the same decks to repeat a deal. Refresh restores your game, including the original opening hand. Practice uses fixed positions.
 
-The menu also offers two local players on one device, two computer difficulties, AI exhibition, faction selection and initiative. The field manual contains the rules, 20 playable designs including tokens, and 70 designs for exploration.
+The menu also offers two local players on one device, two computer difficulties, AI exhibition, faction selection and initiative. The Foundations field manual contains the rules, 20 playable designs including tokens, and 70 designs for exploration.
 
 Drag to orbit, right-drag to pan and scroll or pinch to zoom. Use the grid button for an overhead view. Press 1–7 for cards. Tab to the board, use the arrow keys and press Enter to select. Browsers without WebGL can use the 2D board.
 
@@ -44,7 +55,7 @@ With a standard gamepad, press a button to connect. Use the D-pad or left stick 
 
 Use the speaker beside **Game menu** to enable sound. The game starts silent on a fresh device. Open **Game menu** for separate music and effects levels. Your browser remembers the mix and waits for an interaction after refresh. Background tabs pause playback.
 
-**The Quiet Array** plays through round five. **Burn Window** takes over in round six. The 15 effects distinguish selection, movement, attacks, damage, defense and results. A shot can leave a reaction pending. The impact follows the decision. The timeline stays quiet while scrubbing with music turned down.
+For Relay Station, **The Quiet Array** plays through round five. **Burn Window** takes over in round six. The 15 effects distinguish selection, movement, attacks, damage, defense and results. A shot can leave a reaction pending. The impact follows the decision. The timeline stays quiet while scrubbing with music turned down. Cloudbreak uses effects only. Workshop authors can select the Relay Station score.
 
 ## Saves and recordings
 
@@ -92,13 +103,13 @@ node e2e/shield-link.cjs
 
 - [Rules](src/engine.ts), [legal choices](src/rules/choices.ts) and [types](src/types.ts) define the deterministic match. The browser and AI consume seat-specific observations. Selecting a miniature previews its legal orders without advancing the match.
 - [Recordings](src/replay.ts) retain versioned decisions and support branching. The first order records the unit choice and order together, preserving older replay boundaries.
-- [Foundations](src/stargazer) provides card data, starter decks and preview designs. [The pack](src/pack.ts) supplies the map and duel rules.
+- [Foundations](src/stargazer) provides card data, starter decks and preview designs. [The manifest](src/stargazer/manifest.json) supplies the map and duel rules. See the [pack contract](docs/pack-format.md) and [second pack](src/second-pack.ts).
 - [Local seat API](docs/local-api.md) documents the opt-in, loopback-only controller interface. Run `npm run bench -- 64` for a built-in opponent comparison. Keep model keys in your own controller.
 - [Campaign and milestones](https://github.com/zevarix/command/issues/1) track playable lessons, content tools and community play.
-- A content workshop, teams, campaigns and online community and ranked play are future work. This preview supports local 1v1.
+- Community matchmaking and ranked play are future work. All current modes run locally.
 
 ## Credits and licensing
 
 The first pack includes Muse’s illustrations and symbols. The two original instrumental tracks and 15 effects were generated for this game with OpenAI Sound, then edited, leveled and assembled for playback. The board and figures are rendered with Three.js. Fonts are Barlow, Barlow Condensed and IBM Plex Mono. [Third-party notices](public/notices.txt) are included in the portable file.
 
-The game is free to play. A reuse license for the original source, card content and artwork has not been selected yet. The third-party notices apply to their respective dependencies.
+The game is free to play. A reuse license for the original source, card content and artwork has not been selected yet. The [licensing inventory](docs/licensing.md) separates pending maintainer decisions from existing third-party terms. The notices ship in the web and offline builds.

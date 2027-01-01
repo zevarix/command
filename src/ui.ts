@@ -1,4 +1,4 @@
-import { pack, names, manual } from './pack'
+import { pack, names, manual, sceneTitle, emblem, factionClass } from './presentation'
 import type { Card, Piece } from './types'
 import type { Entry } from './pack'
 export const $=(id:string)=>document.getElementById(id)!
@@ -24,53 +24,54 @@ const paths:Record<string,string>={
 }
 export const icon=(name:string)=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`
 export const tool=(action:string,symbol:string,label:string,show=false)=>`<button data-do="${action}" title="${label}" aria-label="${label}">${icon(symbol)}${show?'<span>'+label+'</span>':''}</button>`
-export const mark=(id:string)=>`<i class="mark" style="mask-image:url(${art("./icons/"+id+"-colour.svg")})"></i>`
+export const faceArt=(c:Card|Entry)=>c.art?art(c.art):emblem(c)
+export const mark=(id:string)=>pack.presentation?icon(factionClass(id)==='A'?'north':factionClass(id)==='B'?'shield':'aim'):`<i class="mark" style="mask-image:url(${art("./icons/"+id+"-colour.svg")})"></i>`
 export const stats=(c:Card|Entry,hp?:number)=>c.type==='tactic'?'':`<div class="stats">${(['hp','atk','arm','mov','rng'] as const).map(k=>`<span><small>${k}</small><b>${k==='hp'&&hp!==undefined?hp+'/'+c.hp:c[k]}</b></span>`).join('')}</div>`
 export const statuses=(p:Piece)=>[p.guard&&'Guard',p.marked&&'Marked',p.module,p.slowed&&'Slowed',p.disrupted&&'Disrupted',p.charges!==undefined&&p.charges+' charges'].filter(Boolean).join(' · ')
 export function cardFace(c:Card|Entry,p?:Piece,active=false){
- return `<article class="face ${c.faction}">
-  <div class="painting"><img src="${art(c.art)}" alt=""><em class="price">${c.cost||'T'}</em><h2>${esc(c.name)}</h2></div>
-  <div class="metal"><small>${mark(c.faction)} ${names[c.faction]}</small><small>${c.type}</small></div>
+ return `<article class="face ${factionClass(c.faction)}">
+  <div class="painting"><img src="${faceArt(c)}" alt=""><em class="price">${c.cost||'T'}</em><h2>${esc(c.name)}</h2></div>
+  <div class="metal"><small>${mark(c.faction)} ${esc(names[c.faction]??c.faction)}</small><small>${c.type}</small></div>
   ${stats(c,p?.hp)}<p>${esc(c.text)}</p>
   ${p?`<strong>${active?'Active':p.ready?'Ready':'Exhausted'} · ${pos(p.cell)} ${statuses(p)}</strong>`:''}
-  <q>${esc(c.flavor)}</q><footer>${c.id} <span>✦</span> ${c.effect?'Foundations':'Design preview'}</footer></article>`
+  <q>${esc(c.flavor)}</q><footer>${c.id} <span>✦</span> ${c.effect?esc(pack.presentation?.title??'Foundations'):'Design preview'}</footer></article>`
 }
 export const findCard=(id:string)=>manual.find(e=>e.id===id)!
 export const closeButton=()=>tool('close','close','Return to match')
 export const dialog=(label:string,content:string)=>{const panel=$('panel') as HTMLDialogElement;panel.setAttribute('aria-label',label);panel.innerHTML=`<header><h2>${label}</h2>${closeButton()}</header>${content}`; if(!panel.open)panel.showModal();panel.scrollTop=0}
 export const close=()=>($('panel') as HTMLDialogElement).close()
 export function showManual(){
- dialog('Field manual',`<section class="learn"><details open><summary>How to play · Relay Station 07</summary>
+ dialog('Field manual',`<section class="learn"><details open><summary>How to play · ${esc(sceneTitle)}</summary>
  <div class="lessons"><p><b>01 &nbsp; Deploy</b>Select a unit card and a glowing home tile. Playing one card spends command points (CP) and hands the turn to your opponent. New pieces are ready next round.</p>
  <p><b>02 &nbsp; Maneuver</b>A ready unit is selected for you. Tap another or use Next unit to compare moves for free. Move to a › tile, attack an ◎ target, use a ★ ability or choose Guard. A target can show more than one symbol. Your first order commits the unit. Spend up to 2 action points (AP), moving and attacking at most once each. The opponent acts when you spend your last AP or choose Finish.</p>
- <p><b>03 &nbsp; Hold the line</b>Keep a mobile unit on A4, D4 or G4 when both sides pass for 1 victory point (VP). The center also grants 1 extra CP next round. Reach 8 VP or lead after round 8. Ties draw.</p></div></details>
+ <p><b>03 &nbsp; Hold the line</b>Keep a mobile unit on a gold site when both sides pass for 1 victory point (VP). ${pack.map.tiles.includes('relay')?'The star also grants 1 extra CP next round. ':''}Reach ${pack.rules.goal} VP or lead after round ${pack.rules.rounds}. Ties draw.</p></div></details>
  <details><summary>Combat, terrain and timing</summary>
  <p>Take turns playing a card, ordering one unit or passing. Units have their own AP and can act even at 0 CP. A play resets the pass count. Two consecutive passes score the round and switch initiative. Bank up to 2 unused CP, gain 5 each round plus the relay bonus, then draw 2 up to 7 in hand. No reshuffle. Each side can field 6 pieces, including at most 2 live tokens. Structures cannot score. Tokens can.</p>
- <p>HP is health. MOV counts orthogonal steps. RNG is orthogonal attack distance. Walls and blocked tiles break sight, even on corners. Other pieces block movement only. Damage equals ATK minus ARM and protection, minimum 1. Cover and Guard each absorb 1. Guard costs 1 AP and lasts one direct hit or until round end. Splash damage bypasses Guard. The Support Specialist can instead spend 1 AP on Brace for the same Guard and +1 range on its next shot this turn. Brace before shooting. If you have only 1 AP, use Guard. Hover an order, focus it with the keyboard or hold it on touch to see its cost and effect. Mark adds 1 to the next hit. Slowed reduces next movement by 1, minimum 1. Disrupted leaves the unit with 1 AP next time. Spread and Homing replace one another and expire after attacking or at round end.</p>
- <p><b>Directional armor (optional)</b> In Game menu choose Directional before starting a match. After a mobile unit acts, choose its facing for free. North points toward row 7. Direct shots from the front deal 1 less damage, sides and exact diagonals deal 1 more, and rear shots deal 2 more. The minimum is 1. This does not affect splash damage or structures. Resolve a reaction first, then turn the attacker.</p>
- <p>Reserve 1 CP for Cover Protocol or use an adjacent Bulwark. Each side can react once per round. For example, a Heavy Brute shooting an unarmored operative on open ground deals 3. Cover Protocol cuts it to 1. The slow still lands.</p>
+ <p>HP is health. MOV counts orthogonal steps. RNG is orthogonal attack distance. Walls and blocked tiles break sight, even on corners. Other pieces block movement only. Damage equals ATK minus ARM and protection, minimum 1. Cover and Guard each absorb 1. Guard costs 1 AP and lasts one direct hit or until round end. Splash damage bypasses Guard. A unit with Brace can instead spend 1 AP on Brace for the same Guard and +1 range on its next shot this turn. Brace before shooting. If you have only 1 AP, use Guard. Hover an order, focus it with the keyboard or hold it on touch to see its cost and effect. Mark adds 1 to the next hit. Slowed reduces next movement by 1, minimum 1. Disrupted leaves the unit with 1 AP next time. Spread and Homing replace one another and expire after attacking or at round end.</p>
+ <p><b>Directional armor (optional)</b> In Game menu choose Directional before starting a match. After a mobile unit acts, choose its facing for free. North points toward row ${pack.map.height}. Direct shots from the front deal 1 less damage, sides and exact diagonals deal 1 more, and rear shots deal 2 more. The minimum is 1. This does not affect splash damage or structures. Resolve a reaction first, then turn the attacker.</p>
+ ${pack.presentation?'<p>Each side can react once per round if a valid defense is available. Inspect a card to check its effect.</p>':'<p>Reserve 1 CP for Cover Protocol or use an adjacent Bulwark. Each side can react once per round. For example, a Heavy Brute shooting an unarmored operative on open ground deals 3. Cover Protocol cuts it to 1. The slow still lands.</p>'}
  </details>
  <details class="control-help"><summary>Keyboard, touch and gamepad</summary>
  <p><b>Board and touch</b> Tap a miniature to see its orders. Choose Details to read the card. Hover or hold a tile for terrain and target information. Drag to orbit, right drag to pan and scroll or pinch to zoom. Use the grid button for overhead.</p>
  <p><b>Keyboard</b> Use Q or E to cycle ready units, G for the grid, H for the hand and 1–7 to select a card. Use O for orders and I for Details. Move focus with Tab, use arrows on the grid, Enter to select and Esc to return to a unit or close a panel.</p>
  <p><b>Standard gamepad</b> Use the left stick or D-pad to move focus, A to select and B to go back. Bumpers cycle ready units. Left trigger focuses the hand, right trigger the board. X focuses orders and Y opens Details or a practice hint. Menu opens settings and View opens this manual. In menus use up and down to move, left and right to adjust.</p></details>
- <details><summary>Starter decks and versions</summary><p>Command duel v${pack.rules.version} · Foundations ${pack.version}. Each starter has two copies of each entry below. Both factions share Field Repair and Cover Protocol. The opening four include two pieces and at least one mobile unit. Only the two starter decks are selectable. Preview designs are untested proposals.</p>
- ${Object.entries(pack.decks).map(([k,d])=>`<p><b>${names[k]}</b>${[...new Set(d)].map(id=>pack.cards[id].name).join(' · ')}</p>`).join('')}</details></section>
+ <details><summary>Starter decks and versions</summary><p>Command duel v${pack.rules.version} · ${esc(pack.presentation?.title??'Foundations')} ${pack.version}. The opening four include two pieces and at least one mobile unit. ${pack.presentation?'Skirmishes use one pack at a time.':'Preview designs are untested proposals.'}</p>
+ ${Object.entries(pack.decks).map(([k,d])=>`<p><b>${esc(names[k])}</b>${[...new Set(d)].map(id=>esc(pack.cards[id].name)+' ×'+d.filter(x=>x===id).length).join(' · ')}</p>`).join('')}</details></section>
  <form id="filter"><input id="search" placeholder="Search name, role or effect" aria-label="Find cards">
- ${Object.entries({faction:['All factions',...Object.keys(names)],type:['All types','unit','tactic','structure','token'],cost:['Any CP','0','1','2','3','4'],status:['All cards','Playable','Preview']}).map(([k,arr])=>`<select id="${k}" aria-label="${k}">${arr.map((x,i)=>`<option value="${i?x:''}">${names[x]||x}</option>`).join('')}</select>`).join('')}
+ ${Object.entries({faction:['All factions',...Object.keys(names)],type:['All types','unit','tactic','structure','token'],cost:['Any CP','0','1','2','3','4','5'],status:['All cards','Playable','Preview']}).map(([k,arr])=>`<select id="${k}" aria-label="${k}">${arr.map((x,i)=>`<option value="${i?x:''}">${esc(Object.hasOwn(names,x)?names[x]:x)}</option>`).join('')}</select>`).join('')}
  </form><div id="results"></div>`)
  const update=()=>{
   const value=(k:string)=>($(k) as HTMLInputElement).value
   const list=manual.filter(c=>[c.name,c.id,c.text,c.role].join(' ').toLowerCase().includes(value('search').trim().toLowerCase())&&
    ['faction','type','cost'].every(k=>!value(k)||String(c[k as keyof Entry])===value(k))&&(!value('status')||value('status')===(c.effect?'Playable':'Preview')))
-  $('results').innerHTML=`<small>${list.length} cards</small><div class="catalog">${list.map(c=>`<button data-card="${c.id}" class="${c.faction}"><img src="${art(c.art)}" loading="lazy" alt=""><small>${c.id} · ${c.effect?'Live':'Preview'} · ${c.cost?c.cost+' CP':'Token'}</small><b>${esc(c.name)}</b></button>`).join('')}</div>`
+  $('results').innerHTML=`<small>${list.length} cards</small><div class="catalog">${list.map(c=>`<button data-card="${c.id}" class="${factionClass(c.faction)}"><img src="${faceArt(c)}" loading="lazy" alt=""><small>${c.id} · ${c.effect?'Live':'Preview'} · ${c.cost?c.cost+' CP':'Token'}</small><b>${esc(c.name)}</b></button>`).join('')}</div>`
  }
  $('filter').oninput=update;$('filter').onsubmit=e=>e.preventDefault();update()
 }
 export function inspect(id:string,p?:Piece,active=false){
  const c=findCard(id),sources=manual.filter(d=>d.creates===id)
  dialog('Card details',`<div class="read">${cardFace(c,p,active)}
- <p>${c.role}${sources.length?' · Generated by '+sources.map(s=>s.name).join(' or '):''}${c.creates?' · Creates '+findCard(c.creates).name:''}</p>
+ <p>${esc(c.role)}${sources.length?' · Generated by '+sources.map(s=>esc(s.name)).join(' or '):''}${c.creates?' · Creates '+esc(findCard(c.creates).name):''}</p>
  <button data-do="manual">${icon('book')} Field manual</button></div>`)
 }
 export function art(path:string):string{

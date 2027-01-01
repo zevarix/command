@@ -59,6 +59,8 @@ export class Match {
  get result(){return this.#frames[this.length].outcome}
  get unranked(){return true}
  get branch(){return this.#record.parent && copy(this.#record.parent)}
+ // Give the client a detached copy for rendering and portable custom saves.
+ contentPack():Pack{return copy(this.#pack)}
  get seed(){return this.#record.setup.seed}
  get id(){return hash(this.#record)}
  at(revision:number,seat?:Seat) {

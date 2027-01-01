@@ -14,6 +14,7 @@ export interface Card {
   effect:Effect; creates?:string; text:string; flavor:string; art:string
 }
 export interface Pack {
+  presentation?:{title:string; mapName:string; factions:Record<string,string>; audio?:'relay'}
   id:string; version:string; cards:Record<string,Card>; decks:Record<string,string[]>
   map:BoardMap; rules:{id:string; version:string; cap:number; tokenCap:number; goal:number; rounds:number; income:number; bank:number; handCap:number; facing?:boolean}
 }

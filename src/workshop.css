@@ -1,0 +1,65 @@
+.expeditions,.bench-decks,.bench-map,.bench-card{display:grid;gap:18px;grid-template-columns:1fr 1fr}
+.expeditions{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:13px 0 18px}
+.expeditions button{--accent:var(--cyan);position:relative;overflow:hidden;display:grid;justify-content:start;justify-items:start;gap:4px;text-align:left;padding:12px;background:linear-gradient(130deg,color-mix(in srgb,var(--accent) 15%,#0d2030),#091525);border-block-start:2px solid var(--accent)}
+.expeditions button:nth-child(2){--accent:var(--gold)}
+.expeditions button:nth-child(3){--accent:#9df6d3}
+.expeditions .ico{color:var(--accent);width:23px;height:23px}
+.expeditions button:hover{border-color:var(--accent)}
+.expeditions b{font:600 21px var(--title)}
+.expeditions small{font-size:10px;letter-spacing:.04em;color:#b7cfde}
+#setup .pack-picker select{max-width:62%}
+#setup #pack-info{margin-top:-5px;color:var(--cyan)}
+#game[data-pack^="custom."] :is(.identity div,.identityLine,.identity small,.identityLine b,.handcard b,#left h1){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#game[data-pack^="custom."] .identity small{display:block}
+#game[data-pack^="custom."] .face{overflow-wrap:anywhere}
+#game[data-pack^="custom."] #left .face p{max-height:5.6em;overflow:hidden}
+body:has([data-pack="command.cloudbreak"]) #space{background:radial-gradient(ellipse at 70% 47%,#654432,#143743 46%,#0e1726 80%)}
+#game[data-pack="command.cloudbreak"]{--cyan:#83f0e0}
+#panel:has(#bench){width:min(870px,96vw);padding:20px}
+#bench{display:grid;gap:14px;overflow-wrap:anywhere}
+#bench button,#bench input,#bench select{padding:8px 10px}
+#bench button[aria-pressed=true]{color:#aaf2ff;background:#0b394b;border-color:var(--cyan)}
+#bench p{font-size:14px;line-height:1.4;margin:5px 0}
+.bench-nav,.swatches,.bench-fields>div,#bench footer>div{display:flex;flex-wrap:wrap;gap:7px}
+.bench-nav button:last-child{margin-left:auto}
+.bench-map{grid-template-columns:minmax(0,1.6fr) minmax(190px,1fr)}
+.bench-card{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+.bench-card img{width:100%;border-radius:6px}
+.paint-grid{display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:4px;margin:14px 0}
+#bench .paint-grid button{position:relative;padding:0;font:600 22px var(--title);height:clamp(36px,6vh,58px);color:var(--muted);min-width:0}
+#bench .paint-grid :is(small,b){position:absolute;letter-spacing:0;font-size:10px}
+#bench .paint-grid small{top:1px;left:2px}
+#bench .paint-grid b{bottom:1px;right:2px;color:var(--cyan)}
+#bench .paint-grid :is(.paint-objective,.paint-relay){color:var(--gold);background:#473522;border-color:#a68549}
+#bench .paint-grid .paint-wall{background:#06090e}
+#bench .paint-grid .paint-cover{background:#314a60;color:#c6deeb}
+#bench .paint-grid button:hover{border-color:white}
+.bench-fields,.bench-fields label{display:grid;align-content:start;min-width:0;gap:9px}
+.bench-fields label{gap:4px;flex:1;color:#b4d0e5;font-size:14px}
+.bench-fields :is(input,select,textarea){min-width:0;width:100%;font:500 16px Barlow,sans-serif;color:var(--ink)}
+.bench-fields textarea{resize:vertical;background:#0d1e2e;border:1px solid #30485c;border-radius:5px;padding:9px}
+.bench-stats label{min-width:54px}
+.bench-decks h3{margin:4px 0}
+.bench-decks strong{display:block;color:var(--cyan);margin-bottom:8px}
+.bench-decks label{display:flex;gap:5px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:4px 0}
+.bench-decks input{width:60px}
+#bench footer{border-top:1px solid var(--line);padding-top:10px}
+#bench-status{color:var(--cyan);margin:4px 0 12px}
+#bench-status.invalid{color:var(--amber)}
+@media(max-width:660px){
+ .bench-map,.bench-card,.bench-decks{grid-template-columns:minmax(0,1fr)}
+ .bench-card img{max-width:180px}
+ .expeditions{gap:4px}
+ .expeditions button{padding:7px}
+ .expeditions b{font-size:17px}
+ #bench button{font-size:14px}
+ #panel:has(#bench){padding:12px}
+ .paint-grid{gap:2px}
+ #bench .paint-grid button{font-size:16px}
+}
+@media(min-width:661px){
+ #bench .bench-fields{gap:6px}
+ #bench .bench-fields :is(input,select){padding-block:6px}
+ #bench .swatches button{font-size:14px;padding-inline:7px}
+ #bench .swatches{gap:5px}
+}

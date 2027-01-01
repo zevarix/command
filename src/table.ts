@@ -2,17 +2,19 @@ import {compass} from './facing'
 import { Board } from './board'
 import { mapOrder } from './map-orders'
 import { holdToRead } from './controls'
-import { pack } from './pack'
+import type { Pack } from './types'
 import { $,pos,statuses,esc,icon } from './ui'
 import type {Action,Observation} from './types'
 
 type Point={x:number;y:number;size:number}
-export function table(pick:(n:number)=>void){
+export function table(pick:(n:number)=>void,pack:Pack){
+ let observer:ResizeObserver|undefined
+ const controller=new AbortController()
  const host=$('stage'),projection=$('projection'),tableArea=$('table')
  let points:Point[]=[],board:Board|undefined,hover:number|null=null,view:Observation,selected:number|null,targets:Action[]=[]
  const tiles=pack.map.tiles.map((terrain,n)=>{
   const b=document.createElement('button')
-  b.type='button'; b.dataset.cell=String(n);b.tabIndex=n===3?0:-1
+  b.type='button'; b.dataset.cell=String(n);b.tabIndex=n===Math.floor(pack.map.width/2)?0:-1
   b.className='tile '+terrain
   b.addEventListener('click',()=>pick(n))
   b.addEventListener('focus',()=>{
@@ -73,7 +75,7 @@ export function table(pick:(n:number)=>void){
  if(!board){
   host.classList.add('flat')
   for(const [index,tile] of tiles.entries()){
-   holdToRead(tile,()=>over(index))
+   holdToRead(tile,()=>over(index),controller.signal)
    tile.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')over(index)})
    tile.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')over(null)})
   }
@@ -82,12 +84,18 @@ export function table(pick:(n:number)=>void){
    // On short screens, use free horizontal space for the unit ID and HP.
    const col=Math.min(host.clientWidth/pack.map.width*.96,Math.max(s,48))
    host.style.setProperty('--column',col+'px')
-   locate(tiles.map((_,i)=>({x:host.clientWidth/2+(i%pack.map.width-3)*col,y:host.clientHeight/2+(3-Math.floor(i/pack.map.width))*s,size:s})))
+   locate(tiles.map((_,i)=>({x:host.clientWidth/2+(i%pack.map.width-(pack.map.width-1)/2)*col,y:host.clientHeight/2+((pack.map.height-1)/2-Math.floor(i/pack.map.width))*s,size:s})))
   }
-  new ResizeObserver(resize).observe(host);resize()
+  observer=new ResizeObserver(resize);observer.observe(host);resize()
  }
  return {
   has3d:!!board,
+  destroy(){
+   controller.abort();observer?.disconnect();board?.destroy()
+   projection.replaceChildren()
+   host.classList.remove('flat')
+   $('tooltip').hidden=true
+  },
   camera(action:Parameters<Board['camera']>[0]){board?.camera(action);over(null)},
   render(v:Observation,cell:number|null,actions:Action[],units:Action[],implicit:boolean){
    view=v;selected=cell;targets=[...units,...actions]

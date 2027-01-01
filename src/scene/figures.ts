@@ -153,12 +153,52 @@ function trooper(b: Metal, p: Paint, card: Card) {
   }
 }
 
-export function miniature(card: Card, seat: Seat) {
+// A glass flight stand, swept wings and a brass keel distinguish flying
+// crews from the ground troops. The silhouette also indicates their role.
+function skiff(b: Metal, p: Paint, card: Card) {
+  const heavy = card.arm > 0
+  const utility = ['repair','protect','link'].includes(card.effect)
+  const span = heavy ? .31 : card.mov >= 3 ? .415 : .36
+  const y = heavy ? .429 : .49
+  const brass = 0xbb803b
+  b.drum(brass, [0, .158, 0], .122, .089, 8, .077)
+  b.drum(p.team, [0, .265, 0], .038, .19, 8)
+  b.drum(steel, [0, y-.092, 0], .094, .098, 8, .123)
+  b.block(carbon, [0, y, 0], [.172, .14, .589], .074, .031)
+  b.block(p.plate, [0, y+.039, .055], [.207, .118, .44], .087, .043)
+  b.block(p.team, [0, y+.106, .063], [.119, .074, .207], .053, .027)
+  b.block(p.lens, [0, y+.096, .183], [.112, .037, .042], .012)
+  b.block(brass, [0, y, .29], [.077, .077, .133], .028)
+  for (const s of sides) {
+    b.at([0, y, .165], [0, s*.52, s*.16], () => {
+      b.block(p.shell, [s*span*.54, 0, -.047], [span, .079, .219], .048, .021)
+      b.block(p.plate, [s*span*.62, .041, -.035], [span*.72, .039, .18], .029)
+      b.block(p.team, [s*span*.88, .066, -.035], [.039, .018, .161])
+      b.block(p.lens, [s*span, .037, .016], [.043, .035, .066])
+    })
+    b.at([.093*s, y+.085, -.19], [.32, 0, -.43*s], () => {
+      b.block(p.shell, [0, 0, 0], [.039, .217, .16], .01)
+      b.block(brass, [0, .115, 0], [.043, .025, .164])
+    })
+    b.block(steel, [s*.145, y-.02, -.09], [.116, .116, .347], .045, .032)
+    b.block(p.team, [s*.145, y-.02, -.263], [.09, .079, .031], .015)
+    if (utility || card.effect === 'hover') {
+      b.drum(brass, [s*.263, y+.087, -.07], .102, .07, 12)
+      b.hoop(p.team, [s*.263, y+.127, -.07], .076, .026, 0, turn, 16)
+      b.drum(carbon, [s*.263, y+.127, -.07], .048, .033, 8)
+    } else {
+      b.bar(steel, [s*.2, y, 0], [s*.2, y, card.rng >= 3 ? .359 : .224], .048)
+    }
+  }
+}
+
+
+export function miniature(card: Card, seat: Seat, airborne = false) {
   const b = new Metal()
   const token = card.type === 'token'
   const paint: Paint = {
     team: faction(seat), shell: seat === 'A' ? 0x1e588a : 0x853712,
-    plate: card.faction === 'security' ? 0xee8638 : 0xd2e4eb,
+    plate: airborne ? (seat === 'A' ? 0xd4f8ed : 0xf6a24d) : card.faction === 'security' ? 0xee8638 : 0xd2e4eb,
     lens: seat === 'A' ? '#d8fcff' : '#fff0b3',
   }
   const r = token ? .288 : .351
@@ -170,8 +210,9 @@ export function miniature(card: Card, seat: Seat) {
   for (let i = 0; i < 4; i++) {
     b.hoop(paint.lens, [0, .106, 0], r - .029, .048, i * turn / 4 - .09, .18)
   }
-  if (card.type === 'structure') station(b, paint, card.creates === 'T02')
-  else if (card.effect === 'hover' || card.id === 'T02') drone(b, paint, token)
+  if (card.type === 'structure') station(b, paint, !!card.art && card.creates === 'T02')
+  else if (airborne && !token) skiff(b, paint, card)
+  else if (card.effect === 'hover' || (!!card.art && card.id === 'T02')) drone(b, paint, token)
   else trooper(b, paint, card)
   const group = b.build()
   group.add(contact(.965, .965))

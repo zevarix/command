@@ -1,4 +1,4 @@
-import {capture,restore,matchPack,maxSize,saveKey,type Save,type Session} from './autosave'
+import {capture,restore,resolveSave,maxSize,saveKey,type Save,type Session} from './autosave'
 import {Practice} from './practice'
 import {hash} from './replay'
 import {standardPack} from './pack'
@@ -16,9 +16,10 @@ const practiceVersion={rules:standardPack.rules.id+'@'+standardPack.rules.versio
  pack:standardPack.id+'@'+standardPack.version,content:hash(standardPack)}
 export const isSlot=(key:string)=>key.startsWith(prefix)
 export function compatible(e:Entry){
- if('drill' in e.data&&e.rules!==practiceVersion.rules)return false
+ if('drill' in e.data)return e.rules===practiceVersion.rules&&e.pack===practiceVersion.pack&&e.content===practiceVersion.content
  try{
-  const pack=matchPack(e.rules)
+  const pack=resolveSave(e.data.save)
+  if(e.rules!==e.data.save.position.tape.rules)return false
   return e.pack===pack.id+'@'+pack.version&&e.content===hash(pack)
  }catch{return false}
 }
@@ -28,7 +29,7 @@ export function privateHand(e:Entry){
  const {modes}=e.data.save
  if(modes.A!=='human'||modes.B!=='human')return false
  if(!compatible(e))return true
- try{return !restore(matchPack(e.rules),e.data.save).game.result}catch{return true}
+ try{return !restore(resolveSave(e.data.save),e.data.save).game.result}catch{return true}
 }
 export function locked(row:Row){
  if(row.slot)return privateHand(row.slot)
@@ -70,7 +71,7 @@ export function parseEntry(raw:string):Entry{
 export function openSlot(e:Entry){
  if(!compatible(e))throw Error('Open this save with its matching rules and content.')
  if('drill' in e.data)return new Practice(e.data.drill.lesson,e.data.drill.history)
- const session=restore(matchPack(e.rules),e.data.save)
+ const session=restore(resolveSave(e.data.save),e.data.save)
  const cursor=e.data.cursor
  if(cursor!==null&&(!session.game.result||!Number.isSafeInteger(cursor)||cursor<0||cursor>session.game.length))
   throw Error('Invalid replay position')
