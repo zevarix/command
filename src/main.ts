@@ -21,11 +21,12 @@ import { present, names, sceneTitle, factionClass } from './presentation'
 import { openWorkshop, readDraft } from './workshop'
 import { loadManifest } from './manifest'
 import { openTeams } from './teams-view'
+import { showDebrief } from './debrief-view'
 import { openCampaign } from './campaign-view'
 import { recordMission, missionName } from './campaign'
 import { Match } from './replay'
-import { skirmishPack, skirmishMission } from './victory'
-import { bindVictory, readVictory, victorySettings, eliminationStatus, forces, showVictory } from './victory-settings'
+import { skirmishPack, skirmishMission, turnNames } from './victory'
+import { bindVictory, readTurns, readVictory, victorySettings, eliminationStatus, forces, showVictory } from './victory-settings'
 import { Autosave, cloudbreak, embedded, openRecording, portableRecording, saveKey, type Mode, type Modes } from './autosave'
 import { Mixer } from './audio'
 import { cuesFor } from './cues'
@@ -60,7 +61,7 @@ const here=(n:number|null)=>v.pieces.find(p=>p.cell===n)
 const title=(seat:string)=>esc(names[v.players[seat].deck])
 const roundName=()=>game.branch?'Unranked branch':missionName(pack)?'Broken Orbit':skirmishMission(pack)?'Unranked skirmish':pack.id.startsWith('custom.')?'Workshop · Unranked':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
 const actionBtn=(a:Action,label=a.label,style='',key='')=>
- orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0,
+ orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0&&pack.rules.turns!=='full',
   !!v.pieces.find(p=>p.id===v.activation?.piece)?.facing)
 const button=(key:string,label:string,style='')=>`<button class="${style}" data-do="${key}">${label}</button>`
 const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
@@ -295,7 +296,7 @@ function draw(implicit=false){
  if(practice)drillView(practice)
  else{
   delete $('game').dataset.lesson
-  v=game.at(replay??game.length,hidden?'spectator':perspective)
+  v=game.at(replay??game.length,hidden||game.result?'spectator':perspective)
  }
  const viewing=replay!==null
  $('game').dataset.revision=String(v.revision)
@@ -324,11 +325,13 @@ function draw(implicit=false){
  const other=here(selected)
  const subject=other??(chosen?undefined:actor)
  const card=subject?pack.cards[subject.card]:chosen
+ const full=pack.rules.turns==='full'
+ const passLabel=full?'End turn':v.followUp?'Skip order':v.passes?'End round':'Pass'
  const pass=legal.find(a=>a.kind==='pass')
  const playable=new Set(legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
  const unit=preview?.activation??v.activation
- turnFlow(v,{modes,hidden,practice:false,replay:viewing,previewAP:preview?.activation?.ap,
-  elimination:pack.rules.elimination,facing:facingUnit,card:!!chosen,playable:!!chosen&&playable.has(chosen.id),
+ turnFlow(v,{modes,hidden,turns:pack.rules.turns,practice:false,replay:viewing,previewAP:preview?.activation?.ap,
+  elimination:pack.rules.elimination,facing:facingUnit,card:!!chosen,deploy:!!chosen&&chosen.type!=='tactic',playable:!!chosen&&playable.has(chosen.id),
   last:v.revision?game.events(v.revision,v.revision-1):[],game})
  const orders=preview?.legal??legal
  const allTargets=orders.filter(a=>a.cell!==undefined&&(
@@ -342,9 +345,10 @@ function draw(implicit=false){
  const log=game.events(replay??game.length)
  const msg=log.at(-1)?.text
  let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
+ $('game').dataset.turns=pack.rules.turns??'classic'
  $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
- $('left').innerHTML=`<div class="kicker"><i></i>${roundName()}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
+ $('left').innerHTML=`<div class="kicker"><i></i>${pack.rules.turns?esc(turnNames[pack.rules.turns]):roundName()}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
     pack.rules.elimination?`<div class="mission"><small>Skirmish</small><h2>Elimination</h2><p>${eliminationStatus(pack,v)}</p>
     <p>At round ${pack.rules.rounds}, most pieces wins. Total HP breaks a tie.</p></div>`:
@@ -360,18 +364,18 @@ function draw(implicit=false){
  const hand=$('hand'),scroll=hand.scrollLeft
  hand.innerHTML=v.hand.map((id,i)=>{
   const c=pack.cards[id]
-  const status=active&&v.activation&&!v.pending?'In hand':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
+  const status=v.followUp?'In hand':active&&v.activation&&!v.pending?'In hand':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
   return `<button data-hand="${i}" data-playable="${playable.has(id)}" aria-label="${esc(c.name)} · ${c.cost} CP · ${status}" aria-pressed="${cardIndex===i}" class="handcard ${factionClass(c.faction)} ${c.cost>my.cp?'costly':''}" style="--offset:${i-(v.hand.length-1)/2}">
    <img src="${faceArt(c)}" alt=""><em class="price">${c.cost}</em><div class="cardtitle"><small>${mark(c.faction)}${status}</small><b>${esc(c.name)}</b></div></button>`
  }).join('')||`<small>${hidden?'':'No cards in view'}</small>`
  hand.scrollLeft=scroll
  let prompt=msg??'Waiting for orders',buttons='',unitLabel='',cycleButton=''
- let heading=viewing?'Playback':v.pending?'Response':v.activation?'Unit orders':v.passes?'Opponent passed':'Orders'
+ let heading=viewing?'Playback':v.pending?'Response':v.activation?'Unit orders':v.passes?(full?'Last turn':'Opponent passed'):'Orders'
  if(viewing){
   const at=replay!
   buttons=tool('back','left','Previous decision')+tool('toggle',running?'pause':'play',running?'Pause':'Play')+tool('step','right','Next decision')+button('speed',speed+'×')
   prompt=msg??'Deployment begins'
-  hand.innerHTML=`<div class="timeline"><small>Decision ${at} / ${game.length} · Seat ${v.decision}</small>
+  hand.innerHTML=`<div class="timeline"><small>Decision ${at} / ${game.length} · Seat ${v.decision}</small>${game.result?button('debrief','Debrief','db-link'):''}
     <input aria-label="Decision" type="range" id="scrub" min="0" max="${game.length}" value="${at}">
     <div>${button('prevRound','Previous round')}${button('nextRound','Next round')}${!v.outcome?button('fork','Take Command','primary'):''}${button('return','Exit replay')}</div></div>`
   $('scrub').onpointerdown=()=>{running=false;clearTimeout(timer)}
@@ -391,10 +395,10 @@ function draw(implicit=false){
     heading=attack?'Before reactions':'Target orders'
     caption=enemy?'Enemy':'Ally'
    }else{
-    const next=v.pending?'Return to defense':v.activation?'Finish '+pos(actor!.cell)+' first':ready.length?'Back to '+pos(tile!):playable.size?'Play a card':'Pass to continue'
+    const next=v.pending?'Return to defense':v.activation?'Finish '+pos(actor!.cell)+' first':ready.length?'Back to '+pos(tile!):playable.size?'Play a card':full?'End your turn':'Pass to continue'
     const state=enemy?actor?'Out of reach':'Enemy unit':other.ready?'Ready':'Ready next round'
     prompt=state+' · '+next
-    if(pass)buttons=actionBtn(pass,v.passes?'End round':'Pass',legal.length===1?'primary':'')
+    if(pass)buttons=actionBtn(pass,passLabel,legal.length===1?'primary':'')
     caption=enemy?'Enemy':'Ally'
     heading='No unit orders'
    }
@@ -439,7 +443,7 @@ function draw(implicit=false){
    if(aid)buttons=support.length===1?actionBtn(support[0],aid):actionBtn(support[0],aid+'…','','support')
    if(!targets.length){
     prompt=actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?(actions.length>1?'finish early':'Finish this unit’s turn'):a.label).join(' or ')
-    if(!prompt)prompt='No orders here · Switch units or pass'
+    if(!prompt)prompt='No orders here · Switch units or '+passLabel.toLowerCase()
    }
    const brace=canBrace&&actions.some(a=>a.kind==='ability')
    if(brace)prompt=actor!.guard?'Guard active · Brace adds +1 range':'1 AP each · Brace adds +1 range to Guard'
@@ -451,8 +455,8 @@ function draw(implicit=false){
     return actionBtn(a,a.kind==='finish'?'Finish':a.label,!targets.length&&(a.kind==='guard'||actions.length===1)?'primary':'')
    }).join('')
   }else{
-   const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':'pass to continue'
-   prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a ★ target':'Deploy '+chosen.name+' on a + tile'):
+   const nextCard=ready.length?'return to your unit':playable.size?'choose a playable card':full?'end your turn':'pass to continue'
+   prompt=chosen?targets.length?(chosen.type==='tactic'?'Choose a ★ target':'Deploy on + · Ready next round'):
     chosen.cost>my.cp?'Need '+(chosen.cost-my.cp)+' more CP · '+nextCard:chosen.effect==='cover'?'Reaction only · '+nextCard:'No target · '+nextCard:
     'Choose a card to play'
 
@@ -460,12 +464,16 @@ function draw(implicit=false){
   if(pass){
    const only=legal.length===1
    const end=v.passes>0
+   if(v.followUp&&chosen)prompt='Choose a ready unit or skip this order'
    if(only)prompt=end?pack.rules.elimination?'No orders left · End round to check for elimination':'No orders left · End round to score held sites':'No orders left · Pass to your opponent'
+   if(full&&only)prompt='No orders left · End turn '+(end?'to close the round':'to hand over')
    if(pack.rules.elimination&&!v.pieces.some(p=>p.owner===v.self)&&legal.some(a=>a.kind==='deploy')&&v.passes)
     prompt=eliminationStatus(pack,v)
    if(!end&&!only)heading=ready.length?ready.length+' ready · '+(playable.size?'Cards available':'No card plays'):'Play a card'
    if(only&&!end)heading=pack.rules.elimination?'Two passes end round':'Two passes score'
-   buttons+=actionBtn(pass,end?'End round':'Pass',only?'primary':'')
+   if(full)heading=only?(end?'Round ends next':'Opponent next'):ready.length+' ready · '+my.cp+' CP'
+   if(v.followUp)heading='Order one unit'
+   buttons+=actionBtn(pass,passLabel,only?'primary':'')
   }
  }else if(!viewing&&!game.result){buttons='<span class="thinking">•••</span>'}
  const faces=legal.filter(a=>a.kind==='face')
@@ -491,11 +499,12 @@ function draw(implicit=false){
  if(!viewing||$('orders').dataset.markup!==orderMarkup)$('orders').innerHTML=orderMarkup
  $('orders').dataset.markup=orderMarkup
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
- game.result&&!viewing?`<div><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
+ game.result&&!viewing?`<div class="finish"><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
   `<p class="result-forces">Elimination · ${['A','B'].map(id=>{const army=forces(v,id);return id+' · '+army.count+' in play · '+army.hp+' HP'}).join(' / ')}</p>`:
   `<h2>${v.players.A.vp} – ${v.players.B.vp}</h2><p>Target ${pack.rules.goal} VP · Round cap ${pack.rules.rounds}</p>`}
  ${skirmishMission(pack)?'<p>Unranked skirmish · Campaign unchanged</p>':''}
- ${missionName(pack)?button('campaign','Mission report','primary'):''}${!pack.id.startsWith('custom.')?button('customize','Customize rematch'):''}${button('replay','Watch replay','primary')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
+ ${button('debrief',icon('history')+' Match debrief','primary')}
+ ${missionName(pack)?button('campaign','Mission report'):''}${!pack.id.startsWith('custom.')?button('customize','Customize rematch'):''}${button('replay','Watch replay')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
  for(const id of ['table','console','navbuttons','hud'])$(id).inert=hidden||!!game.result&&!viewing
  if(!hidden)autosave.remember({tile,selected,cardIndex,replay})
@@ -578,10 +587,54 @@ function revisit(source:Match,n:number,again=false){
  seek(n)
  if(again)forkDialog()
 }
-function forkDialog(){
- running=false;draw()
- dialog('Take Command',`<section class="choices"><p>Branch at decision ${replay}. The original stays available in the game menu. Alternate outcomes are unranked.</p>
-    ${button('as-A','Play seat A vs AI','primary')}${button('as-B','Play seat B vs AI','primary')}${button('as-both','Control both seats')}</section>`)
+// Keep both lines before replacing a game. A direct fork already carries its
+// parent in the autosave. A second fork would otherwise lose the grandparent.
+function switchLine(match:Match,controllers:Modes,parent?:Match){
+ if(!autosave.check()||autosave.problem&&autosave.problem!=='write')throw Error(saveWarning())
+ if((parent!==game||original)&&(game.length||game.branch||autosave.saved))
+  shelf.keep({game,modes,original},replay)
+ autosave.write({game:match,modes:controllers,original:parent})
+ if(autosave.problem)throw Error(saveWarning())
+ restart(match,controllers,parent,false,true)
+}
+function reviewDuel(source:Match,back?:()=>void,parent?:Match){
+ if(!source.result)return
+ running=false
+ if(replay!==null)draw()
+ const here=source===game
+ const controllers:Modes=here?modes:{A:'human',B:'standard'}
+ let position:{seat:'A'|'B',cursor:number|null}={
+  seat:controllers.A!=='human'&&controllers.B==='human'?'B':'A',cursor:here?replay:null
+ }
+ const again=()=>showDebrief(source,{
+  ...position,back,select(seat,cursor){position={seat,cursor}},
+  watch(n){
+   if(!here)switchLine(source,controllers,parent)
+   else close()
+   seek(n)
+   $('scrub').focus()
+  },
+  fork:n=>forkDialog(source,n,again),
+  compare:parent?()=>showComparison(parent,source,undefined,undefined,again):undefined,
+  customize:source.contentPack().id.startsWith('custom.')?undefined:()=>customizeRematch(source,again)
+ })
+ again()
+}
+function forkDialog(source=game,at=replay!,back?:()=>void){
+ running=false
+ if(!back)draw()
+ dialog('Take Command',`<section class="choices" id="branch-roles"><p>Branch at decision ${at}. Seat ${esc(source.at(at,'spectator').decision)} acts next. The original stays available in the game menu. Alternate outcomes are unranked.</p>
+    ${button('as-A','Play seat A vs AI','primary')}${button('as-B','Play seat B vs AI','primary')}${button('as-both','Control both seats')}
+    ${back?'<button data-do="resume-review">Back to debrief</button>':''}<p role="alert"></p></section>`)
+ const roles=$('branch-roles')
+ roles.onclick=e=>{
+  const key=(e.target as Element).closest('button')?.dataset.do
+  if(!key)return
+  e.stopPropagation()
+  if(key==='resume-review'){back?.();return}
+  try{switchLine(source.fork(at),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},source)}
+  catch(err){roles.querySelector('[role=alert]')!.textContent=(err as Error).message}
+ }
 }
 function saveShelf(){
  const active={game,modes,original}
@@ -600,29 +653,26 @@ function saveShelf(){
   notify('Restored from shelf')
  }})
 }
-function customizeRematch(){
+function customizeRematch(source=game,back?:()=>void){
+ const pack=source.contentPack()
  const mission=missionName(pack)??skirmishMission(pack)
  dialog('Customize rematch',`<form id="rematch">
   <small>Local skirmish · Unranked</small>
-  <h2>${esc(mission??sceneTitle)}</h2>
-  <p>Replay the same deal and opening positions with new victory rules.${mission?' Campaign progress stays unchanged. Your original mission remains in the archive.':''}</p>
+  <h2>${esc(mission??(pack.presentation??foundations).mapName)}</h2>
+  <p>Replay the same deal and opening positions with new turn or victory rules.${mission?' Campaign progress stays unchanged. Your original mission remains in the archive.':''}</p>
   ${victorySettings()}
   <button type="submit" class="primary">Start skirmish</button>
+  ${back?'<button type="button" id="rematch-back">Back to debrief</button>':''}
   <p role="alert"></p></form>`)
  const form=$('rematch') as HTMLFormElement
+ if(back)$('rematch-back').onclick=back
  bindVictory(form,pack)
  form.onsubmit=e=>{
   e.preventDefault()
   try{
-   const match=new Match(skirmishPack(pack,readVictory(form)),game.exportPrivate().setup)
-   if(missionName(pack)){
-    // Preserve even a completed recording loaded directly into the viewer.
-    if(!autosave.check()||autosave.problem)throw Error('Check browser saving in Game menu before leaving this mission.')
-    recordMission(game)
-    autosave.write({game:match,modes})
-    if(autosave.problem)throw Error('The skirmish could not be saved. Your mission is still open.')
-    restart(match,modes,undefined,false,true)
-   }else restart(match,modes,undefined,true,true)
+   const match=new Match(skirmishPack(pack,readVictory(form),readTurns(form)),source.exportPrivate().setup)
+   if(missionName(pack))recordMission(source)
+   switchLine(match,source===game?modes:{A:'human',B:'standard'})
   }catch(err){form.querySelector('[role=alert]')!.textContent=(err as Error).message}
  }
 }
@@ -700,7 +750,7 @@ function menu(){
   const d=new FormData(f)
   const base=packs.get(picker.value)!
   const armored=d.get('armor')==='facing'?directionalPack(base):base
-  const content=base.id.startsWith('custom.')?armored:skirmishPack(armored,readVictory(f))
+  const content=base.id.startsWith('custom.')?armored:skirmishPack(armored,readVictory(f),readTurns(f))
   const match=new Match(content,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
   confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
@@ -774,7 +824,7 @@ document.addEventListener('click',e=>{
   case 'rooms':{
    const local=document.querySelector('meta[name="command-host"][content="local"]')
    const launch=local?'<a href="/room/start" target="_blank" rel="noopener">Open room lobby ↗</a>':
-    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command-Rooms.zip" download target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
+    '<a href="https://github.com/zevarix/command/releases/download/v0.1.0-preview.8/Command-Rooms.zip" download target="_blank" rel="noopener noreferrer">Download Command Rooms ↗</a>'
    dialog('Duel rooms',`<section class="room-guide"><small>1v1 · Local host · Unranked</small>
     <h3>Two players, two private hands</h3>
     <p>Play on one computer using two browser profiles. Each profile sees its own cards. Public internet matchmaking is still closed.</p>
@@ -792,7 +842,7 @@ document.addEventListener('click',e=>{
    if(hotseat()&&live()){hidden=true;draw()}
    openTeams(hidden?close:menu);break
   }
-  case 'campaign':openCampaign({game,back:menu,launch:(match,source,cursor)=>{
+  case 'campaign':openCampaign({game,original,back:menu,debrief:reviewDuel,launch:(match,source,cursor)=>{
    if(!autosave.check()||autosave.problem)throw Error('Restore browser saving in Game menu before starting a mission.')
    if(game.length||game.branch||autosave.saved)shelf.keep({game,modes,original},replay)
    const controllers:Modes={A:'human',B:'standard'}
@@ -817,6 +867,7 @@ document.addEventListener('click',e=>{
    ${game.events(replay??game.length).map(e=>`<p><small>${esc(e.kind)}</small> ${esc(e.text)}</p>`).reverse().join('')||'<p>Awaiting first deployment.</p>'}</section>`);break
   case 'random':($('seed') as HTMLInputElement).value=String(shuffleSeed(game.seed));break
   case 'victory':showVictory(practice?standardPack:pack,v);break
+  case 'debrief':reviewDuel(game,undefined,original);break
   case 'customize':customizeRematch();break
   case 'rematch':restart(new Match(pack,{...game.exportPrivate().setup,seed:shuffleSeed(game.seed)}),modes);break
   case 'export':download();break
@@ -843,9 +894,6 @@ document.addEventListener('click',e=>{
   case 'speed':speed=speed===4?1:speed*2;draw();break
   case 'toggle':if(replay===game.length)replay=0;running=!running;draw();break
   case 'fork':forkDialog();break
-  case 'as-A':case 'as-B':case 'as-both':{
-   restart(game.fork(replay!),{A:key==='as-B'?'standard':'human',B:key==='as-A'?'standard':'human'},game);break
-  }
   case 'return':mixer.stopEffects();replay=null;running=false;draw();break
  }
 })

@@ -16,7 +16,7 @@ export interface Card {
 export interface Pack {
   presentation?:{title:string; mapName:string; factions:Record<string,string>; audio?:'relay'}
   id:string; version:string; cards:Record<string,Card>; decks:Record<string,string[]>
-  map:BoardMap; rules:{id:string; version:string; cap:number; tokenCap:number; goal:number; rounds:number; income:number; bank:number; handCap:number; facing?:boolean; elimination?:boolean}
+  map:BoardMap; rules:{id:string; version:string; cap:number; tokenCap:number; goal:number; rounds:number; income:number; bank:number; handCap:number; facing?:boolean; elimination?:boolean; turns?:'reinforce'|'full'}
 }
 export interface Setup {seed:number; seats:{id:Seat;team:string;deck:string}[]; first:Seat}
 export interface Piece {
@@ -32,6 +32,10 @@ export interface Outcome {winner:Seat|null; reason:string}
 export interface Event {text:string; kind:string; cell?:Cell}
 export interface Position {
   revision:number; round:number; first:Seat; active:Seat; decision:Seat; passes:number
+  /** Reinforce & Order only, until the player chooses or skips one activation. */
+  followUp?:true
+  /** The first army was wiped out after it ended its Full Command turn. */
+  lateWipe?:true
   pieces:Piece[]; blocked:Cell[]; activation?:Activation; pending?:Pending; outcome?:Outcome
 }
 export interface State extends Position {players:Record<Seat,Player>}

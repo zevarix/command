@@ -33,3 +33,7 @@
  #left .inspect q,#left .inspect footer{display:none}
  #left .inspect .painting{aspect-ratio:1.85}
 }
+
+#turn-flow.deploying span{color:var(--gold);font-weight:700}
+#turn-flow.deploying{border-bottom-color:#e3bc676b}
+@media(max-width:390px){#turn-flow.deploying span{max-width:110px}}

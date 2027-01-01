@@ -21,8 +21,12 @@ function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean){
   case 'attack':return ['aim',cost,'Deal '+a.damage+' damage before reactions.'+(angle?' Includes '+angle+' damage.':'')+(a.secondary?' The second target also takes 1 damage.':'')]
   case 'guard':return ['shield',cost,guard]
   case 'move':return ['move',cost,'Move to '+pos(a.cell!)+' once this turn.']
-  case 'finish':return ['finish','','Give up any remaining AP. '+(facing?'Choose a facing before handing over.':'Your opponent acts next.')]
-  case 'pass':return pack.rules.elimination?
+  case 'finish':if(pack.rules.turns==='full')return ['finish','','End this unit’s orders. '+(facing?'Choose a facing, then keep command.':'Your other ready units can still act.')]
+    return ['finish','','Give up any remaining AP. '+(facing?'Choose a facing before handing over.':'Your opponent acts next.')]
+  case 'pass':
+    if(pack.rules.turns==='full')return ['flag','','Give up remaining orders. After both sides end their turn, the round ends.']
+    if(a.label==='Skip order')return ['pass','','Give up the extra unit order after deploying. Your opponent acts next. This does not count as a pass.']
+    return pack.rules.elimination?
     end?['flag','','Second pass. Check for elimination and change initiative. At the round cap, most pieces wins, then most HP.']:
       ['pass','','Give your opponent a turn. If they pass too, check for elimination.']:
     end?['flag','','Second pass. Score occupied sites and switch who goes first next round.']:['pass','','Give your opponent a turn. If they pass too, held sites score.']

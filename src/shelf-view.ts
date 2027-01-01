@@ -1,5 +1,8 @@
 import {Shelf,makeSlot,openSlot,parseEntry,compatible,label,locked,privateHand,type Row,type Entry} from './shelf'
 import {resolveSave,type Session} from './autosave'
+import {missionName} from './campaign'
+import {skirmishMission,turnNames} from './victory'
+import type {Pack} from './types'
 import {Practice} from './practice'
 import { $,dialog,esc,icon } from './ui'
 
@@ -16,14 +19,24 @@ function detail(e:Entry){
  const {position:t}=e.data.save
  return (privateHand(e)?'Hotseat · ':'')+'Decision '+(e.data.cursor??t.revision)+' / '+t.revision
 }
+function lineage(pack:Pack,branch:boolean){
+ const mission=missionName(pack)
+ if(mission)return mission+' · '+(branch?'Mission branch':'Original mission')
+ const rematch=skirmishMission(pack)
+ if(rematch)return rematch+' · Modified rematch'+(branch?' branch':'')+' · Campaign unchanged'
+ const modified=pack.rules.id.includes('.skirmish.')||pack.rules.facing||pack.id.startsWith('custom.')
+ return modified?(branch?'Modified skirmish branch':'Modified skirmish'):branch?'Branch':'Original skirmish'
+}
 function entryMarkup(row:Row,i:number){
  const e=row.slot
  const readable=e&&compatible(e)
  const pack=readable&&'save' in e.data?resolveSave(e.data.save):undefined
- const variant=(pack?.presentation?pack.presentation.title+' · ':'')+(pack?.rules.facing?'Directional armor · ':'')
+ const kind=e&&pack?lineage(pack,label(e)==='Branch'):e?label(e):'Recovery'
+ const variant=pack?[pack.presentation?.title,turnNames[pack.rules.turns??'classic'],pack.rules.facing?'Directional armor':'',
+  pack.rules.elimination?'Elimination':pack.rules.goal+' VP',pack.rules.rounds+(pack.rules.rounds===1?' round':' rounds')]:[]
  const button=(key:string,name:string)=>`<button data-entry="${key}">${name}</button>`
  return `<article class="slot" data-index="${i}">
-  <small>${e?esc(label(e)+' · '+variant+detail(e)):'Recovery'}${readable?'':' · Incompatible'}</small>
+  <small>${esc([kind,...variant,e&&detail(e)].filter(Boolean).join(' · '))}${readable?'':' · Incompatible'}</small>
   <b>${esc(e?.name??'Unreadable save')}</b>
   ${e?`<p>${esc(e.rules)} · ${esc(e.pack)} · ${esc(e.content)}</p>`:''}
   <div>${readable?button('restore','Restore'):''}${e?button('rename','Rename'):''}
@@ -33,12 +46,13 @@ export function showShelf(opts:Options,message=''){
  const {current,cursor}=opts
  const drill=current instanceof Practice
  const suggested=drill?current.lesson.title:
-  (current.game.branch?'Branch':'Skirmish')+' · Round '+current.game.view().round+' · '+(cursor??current.game.length)
+  (missionName(current.game.contentPack())??skirmishMission(current.game.contentPack())??'Skirmish')+
+   (current.game.branch?' branch':'')+' · Round '+current.game.view().round+' · '+(cursor??current.game.length)
  let rows:Row[]=[]
  try{rows=shelf.rows()}catch{message='This browser has blocked local storage.'}
  dialog('Save shelf',`<section id="shelf">
   <p>Named copies stay in this browser. Restoring a match keeps a copy of your current game. Practice runs separately.</p>
-  <form id="newslot"><input maxlength="48" required aria-label="Save name" value="${esc(suggested)}">
+  <form id="newslot"><input maxlength="48" required aria-label="Save name" value="${esc(suggested.slice(0,48))}">
    <button type="submit" class="primary">${icon('save')} Save copy</button></form>
   <div class="shelf-tools"><button data-entry="back">Game menu</button>
    <label>Import copy<input type="file" id="slot-import" accept=".json"></label></div>

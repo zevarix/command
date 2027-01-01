@@ -107,6 +107,8 @@ function guide(state: RoomState, card?: Card, selected?: Piece) {
   }
   if (v.decision !== v.self) return ['Opponent’s turn',v.passes ? 'You passed. If they pass too, sites score.' : 'Watch their orders and plan your next move.']
   if (v.activation) return [v.activation.ap + ' AP left', 'Finish or spend the remaining AP. Your opponent acts next.']
+  if (card && v.legal.some(a => a.kind === 'deploy' && a.card === card.id))
+    return ['Your turn','Deploying ends your turn. The new piece acts next round.']
   if (card) return ['Your turn',v.legal.some(a => a.card === card.id)
     ? 'Choose a lit tile. Playing one card hands over the turn.'
     : card.cost > v.players[v.self].cp ? 'Not enough CP. Choose another card, a ready unit or pass.'

@@ -5,7 +5,7 @@ import {assertCustom,loadManifest,type Manifest} from './manifest'
 import {campaignPack} from './campaign'
 import type {Transcript} from './replay'
 import { directionalPack } from './facing'
-import {restoreSkirmish} from './victory'
+import {maxRulesKeyLength,restoreSkirmish} from './victory'
 import type { Pack } from './types'
 
 export type Mode='human'|'easy'|'standard'
@@ -146,7 +146,7 @@ export class Autosave {
   try{
    const tape=JSON.parse(this.#last)?.position?.tape
    const ids=[tape?.rules,tape?.pack,tape?.content]
-   if(ids.every(x=>typeof x==='string'&&x.length<=100))return ids.join(' · ')
+   if(ids.every((x,i)=>typeof x==='string'&&x.length<=(i===0?maxRulesKeyLength:100)))return ids.join(' · ')
   }catch{}
   return ''
  }

@@ -83,6 +83,8 @@ test('Take Command at a facing choice preserves the directional parent',async({p
  await page.locator('#scrub').fill(String(boundary))
  await page.locator('[data-do=fork]').click()
  await page.locator('#panel [data-do=as-both]').click()
+ await expect(page.locator('#game')).toHaveAttribute('data-phase','hidden')
+ await page.locator('#veil [data-do=reveal]').click()
  const face=page.locator('#orders [data-kind=face]')
  await expect(face).toHaveCount(4)
  await face.filter({hasText:'E'}).click()

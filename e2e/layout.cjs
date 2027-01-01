@@ -70,6 +70,7 @@ async function layout({$,click,check}) {
   await check('replay',[[320,568],[360,640],[568,320],[667,375],[768,1024],[1024,768],[1280,720]])
   await click('fork')
   await click('as-both')
+  await click('reveal')
   await check('reaction',[[320,568],[360,640],[568,320],[667,375],[768,1024],[800,600],
     [980,620],[1024,768],[1175,620],[1280,720],[1440,900]])
   await $('[data-kind=decline]').click()

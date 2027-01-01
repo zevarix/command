@@ -1,11 +1,28 @@
 import type { Observation, Pack } from './types'
-import { hasDeployed, victoryBase, victoryOptions, type VictoryOptions } from './victory'
-import { dialog, icon } from './ui'
-import { eliminationRule, eliminationLimit, relayRule } from './victory-copy'
+import { turnNames, type TurnMode, hasDeployed, victoryBase, victoryOptions, type VictoryOptions } from './victory'
+import { dialog, esc, icon } from './ui'
+import { eliminationCopy, eliminationLimit, relayRule } from './victory-copy'
 import './victory.css'
 
+const turnText:Record<TurnMode,string>={
+  classic:'Play a card or command one ready unit. Deploying ends your turn. Two consecutive passes end the round.',
+  reinforce:'Deploy, then command one ready unit if you have one. Otherwise the opponent goes next. Two consecutive passes end the round.',
+  full:'Play cards and command each ready unit in any order. Choose End turn to hand over. Each side gets one turn per round, in the same order.'
+}
+
+export function readTurns(form:HTMLFormElement):TurnMode {
+  const turns=new FormData(form).get('turns')
+  return turns==='full'||turns==='reinforce'?turns:'classic'
+}
+
 export function victorySettings() {
-  return `<fieldset class="win-rules">
+  return `<fieldset class="turn-rules">
+    <legend>Turn order</legend>
+    <select name="turns" aria-label="Turn order" aria-describedby="turns-help">
+      ${Object.entries(turnNames).map(([mode,label])=>`<option value="${mode}">${esc(label)}</option>`).join('')}
+    </select><p id="turns-help" aria-live="polite"></p>
+  </fieldset>
+  <fieldset class="win-rules">
     <legend>Victory rules</legend>
     <div>
       <label>Win condition<select name="victory">
@@ -22,18 +39,29 @@ export function victorySettings() {
 export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
   const field = form.querySelector<HTMLFieldSetElement>('.win-rules')!
   field.hidden = field.disabled = pack.id.startsWith('custom.')
+  const timing=form.querySelector<HTMLFieldSetElement>('.turn-rules')!
+  timing.hidden=timing.disabled=field.hidden
   if (field.hidden) return
+  const turns=timing.querySelector('select')!
+  turns.value=initial.rules.turns??'classic'
+  turns.onchange=explain
   const defaults = victoryBase(pack)
   const mode = field.querySelector('select')!
   const goal = field.querySelector<HTMLInputElement>('[name=goal]')!
   const rounds = field.querySelector<HTMLInputElement>('[name=rounds]')!
   function explain() {
+    const order=readTurns(form)
+    const warning=order==='full'?' Experimental. Going first can give a large advantage, especially on Windward Span.':order==='reinforce'?' Experimental.':''
+    timing.querySelector('p')!.textContent=turnText[order]+' New pieces act next round.'+warning
     const elimination = mode.value === 'elimination'
     goal.parentElement!.hidden = goal.disabled = elimination
-    field.querySelector('p')!.textContent = elimination
-      ? eliminationRule + ' ' + eliminationLimit + ' ' + relayRule
-      : 'Each held site scores 1 VP after two passes. Reach the target or lead at the round cap. Ties draw.'
+    const note=field.querySelector('p')!
+    note.textContent = elimination
+      ? eliminationCopy(order==='full') + ' ' + eliminationLimit + ' ' + relayRule
+      : 'Each held site scores 1 VP at round end. Reach the target or lead at the round cap. Ties draw.'
+    if(!elimination&&rounds.valueAsNumber===1)note.textContent+=' One round usually ends in a draw. New units need another round to move.'
   }
+  rounds.oninput=explain
   const lengths = {vp:defaults.rules.rounds, elimination:20}
   let previous: VictoryOptions['mode']
   function set(content: Pack) {
@@ -75,18 +103,21 @@ export function eliminationStatus(pack: Pack, v: Observation) {
   if (!empty) return 'Clear the enemy force by round end.'
   if (v.self === empty && v.legal.some(order => order.kind === 'deploy'))
     return 'Deploy now. Ending the round empty can cost you the match.'
+  if(pack.rules.turns==='full')return 'Seat '+empty+' has no pieces in play. Reinforcements are checked at round end.'
   return 'Seat ' + empty + ' has no pieces in play. Two passes check for reinforcements.'
 }
 
 export function showVictory(pack: Pack, v: Observation) {
   const {elimination,goal,rounds} = pack.rules
+  const turns=pack.rules.turns??'classic'
   dialog(elimination ? 'Elimination' : 'Victory points', `<section class="victory-info">
     <small>Round ${v.round} of ${rounds}</small>
     ${elimination ? `<h2>${eliminationStatus(pack,v)}</h2>
-      <p>${eliminationRule}</p><p>${eliminationLimit}</p><p>${relayRule}</p>`
+      <p>${eliminationCopy(turns==='full')}</p><p>${eliminationLimit}</p><p>${relayRule}</p>`
       : `<h2>First to ${goal} VP</h2>
-      <p>Hold a gold site with a mobile piece at round end to earn 1 VP. Two consecutive passes end a round.</p>
+      <p>Hold a gold site with a mobile piece at round end to earn 1 VP.</p>
       <p>The higher score wins when either side reaches ${goal} VP or round ${rounds} ends. Equal scores draw.</p>`}
+    <h2>${esc(turnNames[turns])}</h2><p>${turnText[turns]} New pieces act next round.</p>
     <div>${['A','B'].map(seat=>{
       const army = forces(v,seat)
       return `<b class="${seat}">Seat ${seat} · ${elimination ? army.count+' in play · '+army.hp+' HP' : v.players[seat].vp+' VP'}</b>`

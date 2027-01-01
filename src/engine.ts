@@ -28,6 +28,8 @@ export function observe(pack: Pack, state: State, seat: Seat): Observation {
     hand: Object.hasOwn(state.players, seat) ? state.players[seat].hand.slice() : [],
     legal: seat === decision ? legal(pack, state) : [],
   }
+  if (state.followUp) view.followUp = true
+  if (state.lateWipe) view.lateWipe = true
   if (activation) view.activation = { ...activation }
   if (pending) view.pending = { ...pending }
   if (outcome) view.outcome = { ...outcome }
@@ -85,21 +87,33 @@ class Transition {
     const { kind, cell, piece, target } = action
     switch (kind) {
       case 'pass':
-        this.log(kind, player.id + ' passes')
+        if (s.followUp) {
+          delete s.followUp
+          this.log(kind, player.id + ' skips the follow-up order')
+          this.completeOrder()
+          return
+        }
+        this.log(kind, player.id + (this.pack.rules.turns === 'full' ? ' ends turn' : ' passes'))
         if (++s.passes === 2) this.scoreRound()
         else s.decision = s.active = this.other(s.active)
         return
       case 'deploy':
         this.pay(player, action.card!)
         this.place(player, action.card!, cell!)
-        this.completeTurn()
+        if (this.pack.rules.turns === 'reinforce' && s.pieces.some(p => p.owner === player.id && p.ready)) {
+          s.passes = 0
+          s.followUp = true
+          return
+        }
+        this.completeOrder()
         return
       case 'tactic':
         this.pay(player, action.card!)
         this.tactic(player, action)
-        this.completeTurn()
+        this.completeOrder()
         return
       case 'activate': {
+        delete s.followUp
         const p = pieceById(s, piece!)
         s.activation = { piece: p.id, ap: p.disrupted ? 1 : 2 }
         if (p.slowed) s.activation.slowed = true
@@ -117,7 +131,7 @@ class Transition {
         const actor = pieceById(s, piece!)
         actor.facing = action.facing!
         this.log(kind, this.name(actor) + ' faces ' + actor.facing, actor.cell)
-        this.completeTurn()
+        this.completeOrder()
         return
       }
       case 'react':
@@ -173,12 +187,15 @@ class Transition {
       activation.ap = 0
       return
     }
-    this.completeTurn()
+    this.completeOrder()
   }
 
-  private completeTurn() {
+  private completeOrder() {
     const s = this.state
     delete s.activation
+    // End turn is explicit in Full Command. The other seat may already have
+    // ended its turn, so preserve that count across every order and reaction.
+    if (this.pack.rules.turns === 'full') return
     s.passes = 0
     s.decision = s.active = this.other(s.active)
   }
@@ -279,6 +296,10 @@ class Transition {
     this.state.pieces = this.state.pieces.filter(other => other !== p)
     if (this.pack.cards[p.card].type !== 'token') this.state.players[p.owner].discard.push(p.card)
     this.log('defeat', this.name(p) + ' defeated', p.cell)
+    const { rules } = this.pack
+    const s = this.state
+    if (rules.elimination && rules.turns === 'full' && p.owner === s.first &&
+        s.passes === 1 && !s.pieces.some(unit => unit.owner === p.owner)) s.lateWipe = true
   }
 
   private scoreRound() {
@@ -303,6 +324,7 @@ class Transition {
     const reachedGoal = Math.max(a.vp, b.vp) >= rules.goal
     if (rules.elimination) {
       const result = eliminationResult(this.pack, s)
+      delete s.lateWipe
       if (result) {
         s.outcome = result
         this.log('result', (result.winner ? result.winner + ' wins' : 'Draw') + ' · ' + result.reason)
@@ -324,7 +346,7 @@ class Transition {
     for (const p of s.pieces) p.ready = true
     s.passes = 0
     s.round++
-    s.first = this.other(s.first)
+    if (rules.turns !== 'full') s.first = this.other(s.first)
     s.active = s.decision = s.first
     this.log('round', 'Round ' + s.round + ' · ' + s.first + ' has initiative')
   }

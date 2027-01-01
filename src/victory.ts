@@ -6,6 +6,10 @@ import {second} from './second-pack'
 import type {Pack} from './types'
 
 export {hasDeployed} from './rules/elimination'
+export type TurnMode = 'classic'|'reinforce'|'full'
+export const turnNames:Record<TurnMode,string> = {
+  classic:'Alternating', reinforce:'Reinforce & Order', full:'Full Command',
+}
 export type VictoryOptions = {mode:'vp'|'elimination'; goal:number; rounds:number}
 
 export function victoryOptions({rules}:Pack):VictoryOptions {
@@ -14,7 +18,7 @@ export function victoryOptions({rules}:Pack):VictoryOptions {
 
 // A bounded suffix keeps the complete mission roster and parent identity.
 // Reconstruct from installed definitions. A tape never supplies a rules object.
-const suffix = /\.skirmish\.(vp|elimination)\.([1-9]\d?)\.([1-9]\d?)$/
+const suffix = /\.skirmish\.(vp|elimination)\.([1-9]\d?)\.([1-9]\d?)(?:\.turns\.(reinforce|full))?$/
 function rootId(pack:Pack) {
   return pack.rules.id.replace(/\.facing$/, '').replace(suffix, '')
 }
@@ -42,7 +46,8 @@ export function skirmishMission(pack:Pack) {
   }
 }
 
-function variant(base:Pack, options:VictoryOptions, facing:boolean) {
+function variant(base:Pack, options:VictoryOptions, facing:boolean, turns:TurnMode) {
+  if (turns !== 'classic' && turns !== 'reinforce' && turns !== 'full') throw Error('Unknown turn mode.')
   const {mode,goal,rounds} = options
   if (Object.keys(options).length !== 3 || (mode !== 'vp' && mode !== 'elimination') ||
       !Number.isSafeInteger(goal) || goal < 1 || goal > 30 ||
@@ -51,29 +56,38 @@ function variant(base:Pack, options:VictoryOptions, facing:boolean) {
   }
   const rules = base.rules
   // A practice mission is always a distinct skirmish, even with identical goals.
-  if (rules.id === 'command.duel' && mode === 'vp' && goal === rules.goal && rounds === rules.rounds) {
+  if (turns === 'classic' && rules.id === 'command.duel' && mode === 'vp' && goal === rules.goal && rounds === rules.rounds) {
     return facing ? directionalPack(base) : base
   }
-  const id = rules.id+'.skirmish.'+mode+'.'+goal+'.'+rounds
-  const match = {...base, rules:{...rules,id,goal,rounds,...(mode === 'elimination' ? {elimination:true} : {})}}
+  // Omitting both the suffix and the field preserves classic replay hashes.
+  const id = rules.id+'.skirmish.'+mode+'.'+goal+'.'+rounds+(turns === 'classic' ? '' : '.turns.'+turns)
+  const match = {...base, rules:{
+    ...rules,id,goal,rounds,
+    ...(mode === 'elimination' ? {elimination:true} : {}),
+    ...(turns === 'classic' ? {} : {turns}),
+  }}
   return facing ? directionalPack(match) : match
 }
 
-export function skirmishPack(base:Pack, options:VictoryOptions):Pack {
+export function skirmishPack(base:Pack, options:VictoryOptions, turns:TurnMode=base.rules.turns??'classic'):Pack {
   const original = victoryBase(base)
-  const chosen = variant(original,options,!!base.rules.facing)
+  const chosen = variant(original,options,!!base.rules.facing,turns)
   return base.rules.id === chosen.rules.id ? base : chosen
 }
 
+// A finale with a roster, elimination, reinforce and facing uses 107 characters.
+export const maxRulesKeyLength = 107
+
 export function restoreSkirmish(base:Pack, key:string):Pack|undefined {
-  if (typeof key !== 'string' || key.length > 100 || !key.endsWith('@1')) return
+  if (typeof key !== 'string' || key.length > maxRulesKeyLength || !key.endsWith('@1')) return
   const id = key.slice(0,-2).replace(/\.facing$/, '')
   const params = suffix.exec(id)
   if (!params) return
-  const [,mode,goal,rounds] = params
+  const [,mode,goal,rounds,turns='classic'] = params
+  if (turns !== 'classic' && turns !== 'reinforce' && turns !== 'full') return
   const original = source(base,id.slice(0,params.index))
   const result = variant(original,{
     mode:mode === 'vp' ? 'vp' : 'elimination', goal:Number(goal), rounds:Number(rounds),
-  },key.endsWith('.facing@1'))
+  },key.endsWith('.facing@1'),turns)
   if (result.rules.id+'@'+result.rules.version === key) return result
 }

@@ -27,3 +27,8 @@
  .win-rules>div {gap:6px}
  .win-rules button {padding-inline:7px}
 }
+
+.turn-rules{min-width:0;margin:14px 0;padding:10px 12px;border:1px solid #42667c;border-radius:7px;background:#0b1b2b}
+.turn-rules legend{color:var(--cyan);font:600 19px var(--title);padding:0 6px}
+.turn-rules select{width:100%;font-size:16px;font-weight:700;min-height:42px;color:var(--ink)}
+#panel .turn-rules p{margin:9px 0 0;font-size:14px;line-height:1.36}

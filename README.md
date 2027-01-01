@@ -4,9 +4,13 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.8/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
+
+**Try Full Command** in **Game menu → Turn order**. Play affordable cards and command your ready units in any order, then choose **End turn**. Each piece can act once per round. Newly deployed pieces wait until next round. **Reinforce & Order** lets you deploy and then order one ready unit. **Alternating** keeps the original card-or-unit turns. Both new modes are local skirmish experiments. On Windward Span, Full Command can strongly favor the first player.
+
+**[Review a finished duel](docs/debrief.md)** to see how sites, losses and reinforcements changed the outcome. Try a decision again or customize a rematch with the same deal.
 
 For offline play, open the downloaded file in a desktop browser. It includes the board, art, rules, soundtrack and computer opponents. Some browsers limit storage for local files, so keep a private recording for important matches. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
@@ -20,7 +24,7 @@ On a finished duel, choose **Customize rematch** to try new rules with the same 
 
 ## Connected Command
 
-**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.7/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
+**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.8/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
 
 Both players get a 3D view facing their own side, with an overhead grid available at any time. Restart the local host in the same operating system account to recover a room. Five-minute deadlines keep running. [Local recovery](docs/recovery.md)
 
@@ -36,7 +40,7 @@ Open **Game menu → Practice → Hold D4**. A Heavy Brute is about to hit your 
 
 ## Packs and squads
 
-Open **Game menu** to choose a match. All four options work offline.
+Open **Game menu** to choose a match. These options work offline.
 
 - **Content pack → Cloudbreak** puts the Kite Couriers and Tide Fleet over Windward Span. Fly the 7 × 5 board to six VP. Try seed 2, A first and both seats set to Tactical. Watch the replay, scrub to decision 47 and choose **Take Command → Play seat A vs AI**. Decline the defense and see if you can still save the Harpoon Ace.
 - **[Broken Orbit](docs/campaign.md)** takes a squad of twelve named operators through three battles. Survivors improve. Losses carry over. Control of D4 at the end of The Switchyard decides which rescue route opens. Revisit a decision from the mission archive to play the other ending while keeping the original report.
@@ -46,6 +50,8 @@ Open **Game menu** to choose a match. All four options work offline.
 Custom matches keep their original pack data in recordings, shelf copies and autosaves. Later edits cannot change those games. Share the exported pack to share a design. Recordings include private hands and future draws. The workshop accepts validated JSON up to 256 KiB, built-in effects and generated card faces. It cannot load scripts or external files. Each match draws from one pack. Cloudbreak and custom skirmishes are unranked.
 
 ## Your first match
+
+These steps use **Alternating**, the default turn order. For longer turns, choose **Full Command** or **Reinforce & Order** before starting. [Compare the three options](docs/debrief.md#try-the-same-deal-with-a-different-turn-order)
 
 1. **Deploy** a unit from your hand on a glowing + tile. Try the selected unit on the middle tile of your home row. A new unit is ready next round.
 2. **Compare moves** when the game selects a ready unit. Choose another miniature, use **Next unit**, or press **Q** and **E** to cycle. Previewing is free. Selecting a card also lets you preview its targets. Choose **Details** or the portrait to read the full card. Press **Esc** to return to the unit.

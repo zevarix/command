@@ -56,7 +56,7 @@ export function trainingUI(p:Practice,review:number|null){
  $('left').innerHTML=`<div class="kicker"><i></i>Practice · ${pad(step(p)+1)} / ${pad(lessons.length)}</div>
   <h1>${lesson.title}</h1><div class="brief"><img alt="" src="${art(card.art)}"><small>Stargazer Response</small><h2>${card.name}</h2>
   <p>${id==='hold'?'A Heavy Brute at D6 is firing at your scout. Choose a response before damage lands.':
-  id==='deploy'?'New units enter exhausted. Deploy near a relay to reach it on your next turn.':
+  id==='deploy'?'Deploying ends your turn. Your new unit can act next round.':
   id==='initiative'?'Playing an order breaks a chain of passes. Two passes in a row end the round.':
   'Secure a gold site before the round ends. The middle relay also boosts your income.'}</p></div>`
  const facts={hold:'D4 · Center relay',deploy:'Home row · 1',initiative:'Two passes score',score:'D4 · Center relay'}

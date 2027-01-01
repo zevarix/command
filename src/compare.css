@@ -33,3 +33,15 @@
  .comparison footer button{flex:1;padding-inline:7px;letter-spacing:.02em}
  .comparison>small{letter-spacing:.03em}
 }
+
+.compare-results section>span{display:block;color:var(--ink);margin:2px 0;font-size:14px}
+.compare-change{border-bottom:1px solid var(--line);padding:3px 0 9px;margin-bottom:8px}
+.compare-change>small{color:var(--muted)}
+.compare-change>div{display:grid;grid-template-columns:2em repeat(2,minmax(0,1fr));align-items:center;gap:8px;margin-top:5px;font-weight:600}
+.compare-change span{color:var(--cyan)}
+.compare-change span+span{color:var(--gold)}
+.compare-change span small{color:inherit;font-size:10px}
+@media(max-width:490px){
+ .compare-change span small{display:block}
+ .compare-change>div{font-size:14px}
+}

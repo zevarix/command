@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {compare,examplePair} from '../src/compare'
+import {choose} from '../src/bot'
+import {beginMission,recordMission,report} from '../src/campaign'
+import {skirmishPack} from '../src/victory'
+import {compare,examplePair,isSource} from '../src/compare'
 import {pack,setup} from '../src/pack'
 import {Match} from '../src/replay'
 
 test('D4 comparison shows immediate survival and five later points from the relay',()=>{
   const [a,b]=examplePair()
   const snapshots=[a.exportPrivate(),b.exportPrivate()]
-  const {common,before,original,branch}=compare(a,b)
+  const {common,before,original,branch,difference}=compare(a,b)
+  assert.deepEqual(difference,{round:3,rows:[{label:'D4',original:'A +1 VP',branch:'Open'}]})
   assert.equal(common,15)
   assert.equal(before.round,3)
   assert.equal(original.after.revision,16)
@@ -37,6 +41,9 @@ test('prefix reflects actual play, even if the branch began several orders earli
   const early=a.fork(8)
   for(const step of b.exportPrivate().steps.slice(8,16))early.play(step.command)
   const result=compare(a,early)
+  assert.equal(result.difference,undefined)
+  assert.equal(isSource(a,early),true)
+  assert.equal(isSource(b,early),false)
   assert.equal(early.branch?.revision,8)
   assert.equal(result.common,15)
   assert.equal(result.branch.latest.outcome,undefined)
@@ -74,4 +81,58 @@ test('different starts or divergent steps cannot claim a shared replay',()=>{
   invalid.steps[14].events[0].text='Other event'
   b.exportPrivate=()=>invalid
   assert.throws(()=>compare(a,b),/diverged/)
+})
+
+test('a real archive ID cannot attach a parent if recorded orders diverged before the claimed revision',()=>{
+  const [a,b]=examplePair()
+  const other=b.snapshot(16)
+  other.tape.parent={recording:a.id,revision:16,stateHash:other.hash}
+  assert.equal(isSource(a,Match.restore(pack,other)),false)
+})
+
+test('the Switchyard comparison attributes the new route and casualty to the right line',()=>{
+  function complete(game:Match){
+    const content=game.contentPack()
+    while(!game.result){
+      const v=game.view()
+      game.play({seat:v.self,action:choose(content,v).id,revision:v.revision})
+    }
+    return game
+  }
+  const source=complete(beginMission(complete(beginMission(undefined,0)),1))
+  const child=source.fork(84)
+  const order=child.view().legal.find(a=>a.kind==='move'&&a.cell===19)!
+  child.play({seat:'A',revision:84,action:order.id})
+  complete(child)
+  assert.equal(isSource(source,child),true)
+  const {difference,original,branch}=compare(source,child)
+  assert.deepEqual(difference,{round:5,rows:[{label:'D4',original:'A +1 VP',branch:'B +1 VP'}]})
+  assert.equal(original.mission?.next,'Clear Skies')
+  assert.equal(branch.mission?.next,'Service Tunnel')
+  assert.ok(!original.mission?.lost.includes('Swift'))
+  assert.ok(branch.mission?.lost.includes('Swift'))
+})
+
+test('a modified mission branch counts pieces and HP and cannot create an official report',()=>{
+  const mission=beginMission(undefined,0)
+  const variant=skirmishPack(mission.contentPack(),{mode:'elimination',goal:8,rounds:1})
+  const game=new Match(variant,mission.exportPrivate().setup)
+  const play=(line:Match,kind:'deploy'|'pass')=>{
+    const v=line.view()
+    line.play({seat:v.self,revision:v.revision,action:v.legal.find(o=>o.kind===kind)!.id})
+  }
+  play(game,'deploy')
+  while(!game.result)play(game,'pass')
+  const child=game.fork(0)
+  while(!child.result)play(child,'pass')
+  const {difference,original,branch}=compare(game,child)
+  assert.deepEqual(difference,{round:1,rows:[{label:'A',original:'1 in play · '+original.latest.seats.A.hp+' HP',branch:'0 in play · 0 HP'}]})
+  assert.ok(original.latest.seats.A.hp>0)
+  assert.equal(original.mission,undefined)
+  assert.equal(branch.mission,undefined)
+  for(const line of [game,child]){
+    assert.throws(()=>report(line))
+    assert.throws(()=>beginMission(line))
+    recordMission(line,{length:0,key:()=>null,getItem:()=>null,setItem:()=>assert.fail('Unexpected campaign write')})
+  }
 })

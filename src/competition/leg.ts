@@ -11,7 +11,7 @@ export const lock = Object.freeze({
   format: 'command.ranked/1', season: 'relay-1',
   pack: 'stargazer.foundations@0.1.0', rules: 'command.duel@1', map: 'relay-07@1',
   content: '911261e8b1c1c2b2fb489c066d531ec3fd6cc20f6537ec90324d0e10786940fc',
-  sources: '3dfae5962dd8e0937e5f301ad7ec90f5aa54a6c0bea1baabac28bc50d2416ba9',
+  sources: '94ca5f7af237cd5cdcf35a9bb4c9d5aef309382afdf1529f91e74b34fc776301',
 })
 
 function sha(value: unknown) {

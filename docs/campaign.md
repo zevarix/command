@@ -25,8 +25,13 @@ New missions restore HP, clear tactical effects and shuffle the remaining deck. 
 ## Revisit an order
 
 1. Open **Game menu → Broken Orbit → Mission archive** and select a completed report.
-2. Expand **Replay or change an order** and choose one of your decisions. **Watch from here** shows the original line. **Branch here** gives you control immediately before that order.
-3. Play the branch to completion. Its report, losses and next mission occupy their own path. Open the earlier report to return to the original route.
+2. Open **Round debrief** to see which sites scored in each round. You can inspect a report or compare two recorded paths without replacing your current game.
+3. Choose **Watch** to replay a suggested decision or **Try** to branch from it. To pick a different order, return to the report and expand **Replay or change an order**. **Branch here** gives you control immediately before the selected order.
+4. Finish the branch. Its report, losses and next mission occupy their own path. **Compare branches** shows the last shared decision, the first round that scored differently and the two routes. Select **Original report** to return to the earlier path.
+
+A comparison needs a matching original recording in the archive or attached to the saved branch. A single imported branch can still be watched and played without that original.
+
+**Customize rematch** starts a separate skirmish. Try elimination or a different VP target without changing the campaign roster or route. Even if you choose the same target and round limit, this rematch and its branches stay outside the mission archive. Use **Game menu → Save shelf** to keep a named copy.
 
 The game keeps the current battle in the usual local autosave. Starting or revisiting a campaign battle first preserves the displaced match on the save shelf. You can recover a paused battle there. The mission archive keeps a separate private recording for each distinct completed line. Clearing site data removes local progress. Export a private recording or shelf copy before moving browsers. A single recording carries its starting roster and decisions, while earlier reports remain separate files. These recordings reveal future draws.
 
@@ -39,9 +44,9 @@ The archive uses one `command.stargazer.orbit.v1.` storage key per recording ID.
 Run the deterministic tests, then build the portable game and run the offline browser checks.
 
 ```sh
-node_modules/.bin/tsx --test tests/campaign.test.ts
+node_modules/.bin/tsx --test tests/campaign.test.ts tests/compare.test.ts tests/victory.test.ts
 npm run build
-node_modules/.bin/playwright test e2e/campaign.spec.ts
+node_modules/.bin/playwright test e2e/campaign.spec.ts e2e/lineage.spec.ts
 ```
 
 The regression scenario uses Tactical orders for both sides, with seeds 0 and 1 for the first two missions. Swift moves to D4 at decision 84 in The Switchyard. Response wins 5–4 and opens Clear Skies. Changing the move to F3 and resuming Tactical play produces a 4–5 loss, costs Swift and opens Service Tunnel. Both finales finish with seed 2. The test verifies that all five reports remain available and the original recording stays unchanged. Normal play draws a fresh random seed per mission.

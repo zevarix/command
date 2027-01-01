@@ -47,7 +47,7 @@ export class Choices {
     return this.pack.map.tiles[cell] !== 'wall' && !this.obstacles.includes(cell)
   }
 
-  private turn() {
+  private cardPlays() {
     const { cards, map, rules } = this.pack
     for (const card of new Set(this.player.hand)) {
       const def = cards[card]
@@ -59,12 +59,18 @@ export class Choices {
         }
       }
     }
+  }
+
+  private turn() {
+    const { cards, rules } = this.pack
+    const { followUp } = this.state
+    if (!followUp) this.cardPlays()
     for (const p of this.allies) {
       if (p.ready) this.offer({
         kind: 'activate', piece: p.id, cell: p.cell, label: 'Activate ' + cards[p.card].name,
       })
     }
-    this.offer({ kind: 'pass', label: 'Pass' })
+    this.offer({ kind: 'pass', label: followUp ? 'Skip order' : rules.turns === 'full' ? 'End turn' : 'Pass' })
   }
 
   private tactic(def: Card) {

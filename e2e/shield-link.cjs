@@ -7,6 +7,7 @@ probe('shield-link',async ({page,$,click,check})=>{
   await click('step')
   await click('fork')
   await click('as-both')
+  await click('reveal')
   await click('cam-top')
   const reveal = async () => {
     if (await $('#game').getAttribute('data-phase')==='hidden') await click('reveal')

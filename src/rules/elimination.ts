@@ -25,7 +25,10 @@ export function eliminationResult(pack:Pack, state:State):Outcome|undefined {
       const piece = (id:string) => pack.cards[id].type !== 'tactic'
       const reserves = player.hand.some(piece) ||
         (player.hand.length < pack.rules.handCap && player.pile.some(piece))
-      const canDeploy = new Choices(pack,{...state,decision:empty}).enumerate().some(o=>o.kind === 'deploy')
+      // In Full Command the first seat cannot respond to a wipe after End turn.
+      // A reserve in hand then represents a future choice, never a missed one.
+      const canDeploy = !state.lateWipe &&
+        new Choices(pack,{...state,decision:empty}).enumerate().some(o=>o.kind === 'deploy')
       if (!reserves || canDeploy) {
         return {winner:left.length ? a : b, reason:'Elimination'}
       }

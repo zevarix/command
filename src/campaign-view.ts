@@ -3,12 +3,16 @@ import { standardPack } from './pack'
 import type { Match } from './replay'
 import { beginMission, describeMission, missions, readArchive, recordMission, report,
   type ArchiveEntry, type Mission, type Report } from './campaign'
+import { isSource, showComparison } from './compare'
+import { skirmishMission, turnNames } from './victory'
 import './campaign.css'
 
 interface Options {
   game: Match
+  original?: Match
   back: ()=>void
   launch: (game:Match,source?:Match,cursor?:number)=>void
+  debrief?: (current:Match,returnToReport:()=>void,verifiedParent?:Match)=>void
 }
 
 const missionArt=(key:Mission)=>esc(art(standardPack.cards[missions[key].art].art))
@@ -63,15 +67,15 @@ function branchPicker(game:Match){
 }
 function history(entries:ArchiveEntry[],current:Match|undefined){
   const cards=entries.map(({game,id,report:r},i)=>{
-    const stamp=game.branch?'Branch':'Mission '+describeMission(game)!.stage
-    const from=r.previous==='root'?'':` · from ${r.previous.slice(0,5)}`
+    const stamp=game.branch?'Branch at #'+game.branch.revision:'Original mission'
+    const from=r.previous==='root'?'':` · after ${r.previous.slice(0,5)}`
     return `<button data-orbit="record" data-index="${i}"${id===current?.id?' aria-current="true"':''}>
       <img alt="" src="${missionArt(r.mission)}">
       <span><small>${stamp} · ${id.slice(0,5)}${from}</small>
       <b>${missions[r.mission].title}</b> · ${r.outcome} ${r.vp[0]}–${r.vp[1]}</span>${icon('right')}</button>`
   }).join('')
   return entries.length?`<details class="orbit-log"><summary>Mission archive · ${entries.length}</summary>
-    <p>Choose a report to resume its path, replay an order or create a separate branch.</p>${cards}</details>`:''
+    <p>Campaign missions use alternating turns. Choose a report to resume its path or branch from an order. Modified rematches stay outside this archive.</p>${cards}</details>`:''
 }
 
 function finale(r:Report){
@@ -80,9 +84,11 @@ function finale(r:Report){
   return 'The shuttle window closes before launch. Revisit an earlier order to try another escape.'
 }
 
-export function openCampaign({game,back,launch}:Options){
+export function openCampaign({game,original,back,launch,debrief}:Options){
   let entries:ArchiveEntry[]=[],warning=''
   const active=describeMission(game)
+  const content=game.contentPack()
+  const rematch=skirmishMission(content)
   if(active&&game.result){
     try{recordMission(game)}catch{warning='This report could not be saved. Export your recording in Game menu before leaving this match.'}
   }
@@ -97,9 +103,12 @@ export function openCampaign({game,back,launch}:Options){
     const state=describeMission(current)!
     const {stage,mission,details}=state
     const res=current.result?report(current):undefined
+    const parentId=current.branch?.recording
+    const candidate=parentId&&(original?.id===parentId?original:entries.find(e=>e.id===parentId)?.game)
+    const source=candidate&&isSource(candidate,current)?candidate:undefined
     const next=res?.next
     const choice=next?missions[next]:undefined
-    const stamp=selected?res?'Mission report':'In progress':'Solo campaign'
+    const stamp=selected?(current.branch?'Branch at #'+current.branch.revision:'Original')+' · '+(res?'Mission report':'In progress'):'Solo campaign'
     const final=stage===3?mission:stage===2?next:undefined
     const primary=selected?res?next?'Continue to '+choice!.title:'Start another run':'Resume mission':'Start Last Light'
     const action=selected?res?next?'continue':'start':'resume':'start'
@@ -108,6 +117,7 @@ export function openCampaign({game,back,launch}:Options){
       res?`<section class="orbit-next"><small>Campaign complete</small><p>${finale(res)}</p></section>`:''
     const soloHint=selected?'':'Survivors gain permanent upgrades. Defeated squad members are lost for this run.'
     const markup=`<section id="orbit">
+      ${rematch?`<p class="orbit-hint">Your ${esc(rematch)} rematch is separate from this campaign. It uses ${esc(turnNames[content.rules.turns??'classic'])} turns and won’t change your squad or route.</p>`:''}
       ${route(stage,final)}
       <div class="orbit-cover"><img alt="" src="${missionArt(mission)}">
         <div><small>${stamp} · ${pad(stage)} / 03</small><h3>${details.title}</h3>
@@ -118,8 +128,11 @@ export function openCampaign({game,back,launch}:Options){
       <p role="alert" id="orbit-alert">${esc(warning)}</p>
       <div class="orbit-actions">
         <button class="primary" data-orbit="${action}">${icon('play')}${primary}</button>
+        ${res&&debrief?'<button data-orbit="debrief">Round debrief</button>':''}
+        ${res&&source?'<button data-orbit="compare">Compare branches</button><button data-orbit="origin">Original report</button>':''}
         ${selected&&action!=='start'?'<button data-orbit="start">New run</button>':''}
       </div>
+      ${res&&current.branch&&!source?'<p class="orbit-hint">The original recording is unavailable. You can still replay or branch from this report.</p>':''}
       ${res?branchPicker(current):''}
       ${roster(current,res)}
       ${history(entries,selected)}
@@ -139,8 +152,11 @@ export function openCampaign({game,back,launch}:Options){
         if(action==='start')return launch(beginMission())
         if(action==='continue')return launch(beginMission(current))
         if(action==='record')return show(entries[Number(target.dataset.index)].game)
+        if(action==='debrief'&&res)return debrief?.(current,()=>show(current),source)
+        if(action==='compare'&&res&&source)return showComparison(source,current,undefined,undefined,()=>show(current),'Back to report')
+        if(action==='origin'&&source)return show(source)
         const cursor=Number(($('orbit-cursor') as HTMLSelectElement).value)
-        if(action==='watch')return launch(current,undefined,cursor)
+        if(action==='watch')return launch(current,source,cursor)
         if(action==='fork')return launch(current.fork(cursor),current)
       }catch{
         $('orbit-alert').textContent='Could not change missions. Your current game is still open. Check browser storage and try again.'
