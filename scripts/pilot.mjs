@@ -1,5 +1,6 @@
+import {readModule} from './check-module.mjs'
 import { build } from 'esbuild'
-import { cpSync,mkdirSync,rmSync,readFileSync,writeFileSync } from 'node:fs'
+import { cpSync,mkdirSync,rmSync,readFileSync,readdirSync,writeFileSync } from 'node:fs'
 
 // The public site is closed by default. An operator can build an isolated
 // invitation site. Never embed a server credential, even in a private build.
@@ -14,6 +15,7 @@ if(!['https://zevarix.github.io',local].includes(origin))throw Error('Unknown pi
 const policy="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src "+(url||"'none'")
 rmSync(dir,{recursive:true,force:true})
 mkdirSync(dir,{recursive:true})
+for(const name of readdirSync('artifacts/room-site/assets'))if(name.endsWith('.js'))readModule('artifacts/room-site/assets/'+name)
 cpSync('artifacts/room-site/assets',dir+'/assets',{recursive:true})
 const html=readFileSync('artifacts/room-site/index.html','utf8').replaceAll('"/assets/','"./assets/')
 writeFileSync(dir+'/index.html',html.replace('<head>',`<head>

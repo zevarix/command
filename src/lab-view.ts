@@ -88,7 +88,10 @@ export function openLab(back:()=>void,packs:Map<string,Pack>,initial:string) {
     const pack=content()
     const paired=gamesPerSeed(decks())
     const count=input('count').valueAsNumber
-    run.textContent=Number.isInteger(count)&&count>0&&count<=maxSeeds?'Run '+paired*count+' games':'Run games'
+    // WebKit cancels a click if the number input's blur replaces the text
+    // under the pointer between mousedown and mouseup.
+    const label=Number.isInteger(count)&&count>0&&count<=maxSeeds?'Run '+paired*count+' games':'Run games'
+    if(run.textContent!==label)run.textContent=label
     $('lab-goal').hidden=input('goal').disabled=elimination()
     trial.disabled=pack.id.startsWith('custom.')||select('turns').value!=='full'||select('armor').value!=='standard'
     if(trial.disabled)trial.checked=false

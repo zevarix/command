@@ -86,6 +86,14 @@ test('Lab cancels, pairs both openings and decks, repeats and exports offline wi
   expect(await page.locator('#lab [name=count]').evaluate(e=>(e as HTMLInputElement).checkValidity())).toBe(false)
   await page.fill('#lab [name=count]','32')
   await expect(page.locator('#lab-run')).toHaveText('Run 128 games')
+  // Leaving a valid numeric input must preserve the pointer target through
+  // mouseup, including in browsers that retarget a replaced text node.
+  const label=await page.locator('#lab-run').evaluateHandle(el=>el.firstChild)
+  await page.locator('#lab [name=count]').blur()
+  expect(await label.evaluate(node=>node?.isConnected)).toBe(true)
+  await label.dispose()
+  await page.fill('#lab [name=count]','31')
+  await page.fill('#lab [name=count]','32')
   await page.click('#lab-run')
   await expect(page.locator('#lab-stop')).toBeEnabled()
   await page.click('#lab-stop')
