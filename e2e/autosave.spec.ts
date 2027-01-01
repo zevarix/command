@@ -165,6 +165,8 @@ test('a fork restores at the defender reaction and retains the complete original
   await expect(page.locator('.kicker')).toContainText('Unranked branch')
   await expect(page.locator('[data-cell="24"]')).toHaveAttribute('aria-label', /3 HP/)
   await expect(page.locator('#orders [data-kind=react]')).toContainText('Cover Protocol')
+  await expect(page.locator('#orders [data-kind=react]')).toHaveClass(/primary/)
+  await expect(page.locator('#orders [data-kind=decline]')).not.toHaveClass(/primary/)
   await expect(page.locator('#orders [data-kind=decline]')).toBeVisible()
   await page.locator('#navbuttons [data-do=menu]').click()
   await page.locator('#panel [data-do=original]').click()

@@ -25,7 +25,10 @@ function hand(){
 function inspect(){
  list($('ticker'),'[data-do=inspect],[data-do=hint]')[0]?.click()
 }
-function orders(){focus(list($('orders'))[0])}
+function orders(){
+ const options=list($('orders'))
+ focus(options.find(b=>b.matches('[data-kind=decline].primary'))??options[0])
+}
 const shortcuts:Record<string,()=>void>={g:board,h:hand,i:inspect,o:orders}
 const arrow=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
 function send(key:string){

@@ -390,7 +390,18 @@ async function test(browser,touch) {
     await step(()=>hit(order('attack')),2)
     await at(17,'reaction','B')
     await ready()
-    await view('reaction')
+    // Recon is already dealing the minimum. Spending Cover would still cost 1 HP.
+    assert.match(await instruction(),/1 damage either way.*decline/i)
+    assert.match(await order('react').innerText(),/1 CP.*1 DMG/is)
+    assert.match(await order('decline').innerText(),/1 DMG/i)
+    assert.equal(await order('react').evaluate(b=>b.classList.contains('primary')),false)
+    assert.equal(await order('decline').evaluate(b=>b.classList.contains('primary')),true)
+    if (!touch) {
+      await page.keyboard.press('o')
+      assert.equal(await order('decline').evaluate(b=>document.activeElement===b),true)
+      await at(17,'reaction','B')
+    }
+    await view('reaction',true)
     await hit($('.handcard[aria-label^="Cover Protocol "]').first())
     await inspectSelection(17,'reaction',null,/Cover Protocol/i,/defen|react/i,'reaction-card','B')
     assert.equal(await order('react').isVisible(),true)

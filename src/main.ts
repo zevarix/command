@@ -350,7 +350,16 @@ function draw(implicit=false){
   // Two adjacent passive protectors consume the same seat reaction and carry
   // no per-source cost. Present one equivalent choice, keeping the recorded ID.
   const choices=legal.filter((a,i,all)=>a.kind!=='react'||!!a.card||all.findIndex(b=>b.kind==='react'&&!b.card&&b.label===a.label&&b.damage===a.damage)===i)
-  buttons=choices.map(a=>actionBtn(a,a.label+(a.card?' · '+pack.cards[a.card].cost+' CP':'')+' · '+a.damage+' DMG',a.kind==='react'?'primary':'')).join('')
+  // Minimum damage can make a legal defense cost a reaction for no benefit.
+  // Keep the original orders, positions and IDs available to replay and players.
+  const incoming=v.pending.damage
+  const canReduce=choices.some(a=>a.kind==='react'&&a.damage!==undefined&&a.damage<incoming)
+  if(!canReduce)prompt=incoming+' damage either way · Decline to save your reaction'
+  buttons=choices.map(a=>{
+   const useful=canReduce?a.kind==='react'&&a.damage!==undefined&&a.damage<incoming:a.kind==='decline'
+   const cost=a.card?' · '+pack.cards[a.card].cost+' CP':''
+   return actionBtn(a,a.label+cost+' · '+a.damage+' DMG',useful?'primary':'')
+  }).join('')
  }else if(active){
   if(unit){
    unitLabel=card!.name+' · '+pos(focus!)
