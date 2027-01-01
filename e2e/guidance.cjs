@@ -142,7 +142,10 @@ async function test(browser,touch) {
       }
       assert.match(await instruction(),name)
       assert.match(await instruction(),status)
-      assert.match(await $('[data-do=next-unit]').innerText(),/back to unit/i)
+      const back = $('[data-do=next-unit]')
+      const label = phase==='reaction' ? 'Back to defense' : 'Back to unit'
+      assert.equal((await back.innerText()).trim().toLowerCase(),label.toLowerCase())
+      assert.equal(await back.getAttribute('aria-label'),label)
       assert.equal(await $('[data-do=inspect]:visible').count(),1)
     }
     await check()
