@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs",
+    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs",
     "test": "tsx --test tests/*.test.ts",
     "bench": "tsx scripts/benchmark.ts",
     "preview": "vite preview --host 127.0.0.1",

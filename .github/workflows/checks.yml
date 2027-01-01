@@ -37,3 +37,25 @@ jobs:
           node e2e/guidance.cjs --three-ready
       - name: Verify both replay branches
         run: node e2e/independent.cjs
+      - name: Upload the tested website
+        if: github.repository == 'zevarix/command' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: artifacts/pages-site
+          retention-days: 1
+
+  pages:
+    needs: duel
+    if: github.repository == 'zevarix/command' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy Command to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

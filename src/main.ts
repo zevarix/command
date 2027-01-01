@@ -307,6 +307,8 @@ function download(){
  setTimeout(()=>URL.revokeObjectURL(url),10000)
 }
 function menu(){
+ const revision=document.querySelector<HTMLMetaElement>('meta[name="command-revision"]')?.content
+ const web=revision?`<p><small>Web build ${esc(revision.slice(0,7))}</small> · ${hotseat()&&live()?'Refreshing ends this match.':'Save before refreshing to keep your match.'}</p>`:''
  const settings=game.exportPrivate().setup
  const select=(key:string,items:Record<string,string>,value:string)=>`<select name="${key}" aria-label="${key}">${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`
  const players={human:'Human',easy:'AI · Cadet',standard:'AI · Tactical'}
@@ -320,7 +322,7 @@ function menu(){
  ${hotseat()&&live()?'':button('export','Save private recording')}${original?button('original','Return to original'):''}
  <label>Open recording<input type="file" id="open" accept=".json"></label>
  <p>Private files include both hands and future draws. Only open your own local recordings. An unfinished match resumes with these controllers.</p>
- <p id="error" role="alert"></p></section>`)
+ ${web}<p id="error" role="alert"></p></section>`)
  const f=$('setup') as HTMLFormElement
  const settingsFor=(data:FormData)=>({A:data.get('seatA') as Mode,B:data.get('seatB') as Mode})
  f.querySelectorAll('button[data-do]').forEach(b=>b.setAttribute('type','button'))

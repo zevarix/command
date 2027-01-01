@@ -4,9 +4,11 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.2/Command.html)** · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.2/Command.html) · [Try the Hold D4 replay](docs/lesson.md) · [Build from source](#build-from-source)
 
-Open the downloaded file in a desktop browser. It includes the board, art, rules and computer opponents. You can play without a server, login, internet connection or model key. This is a playable development preview.
+Bookmark the browser version and refresh it after updates. In a solo match, use **Game menu → Save private recording** before refreshing and **Open recording** to continue. The game menu shows the current web build.
+
+For offline play, open the downloaded file in a desktop browser. It includes the board, art, rules and computer opponents. You can play without a server, login, internet connection or model key. This is a playable development preview.
 
 ![The Breach Operator at C3 has two actions, even with just one command point. Blue tiles show available moves.](docs/relay-station-07.jpg)
 
@@ -38,7 +40,7 @@ npm test
 npm run build
 ```
 
-Open `dist/Command.html` for a portable copy, or run `npm run dev` for local development. The output under `dist/` is generated.
+Open `dist/Command.html` for a portable copy, or run `npm run dev` for local development. The output under `dist/` is generated. The build also stages a smaller static website in `artifacts/pages-site/`. After the checks on `main` pass, GitHub Actions publishes that directory to Pages. Pull requests test the same project path without deploying.
 
 To exercise the portable file in Chromium, run
 
