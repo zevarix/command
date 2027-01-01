@@ -2,6 +2,7 @@ import type { Observation, Pack } from './types'
 import { turnNames, type TurnMode, hasDeployed, victoryBase, victoryOptions, type VictoryOptions } from './victory'
 import { dialog, esc, icon } from './ui'
 import { eliminationCopy, eliminationLimit, relayRule } from './victory-copy'
+import {secondSeat, trialCopy} from './trial-copy'
 import './victory.css'
 
 const turnText:Record<TurnMode,string>={
@@ -15,12 +16,20 @@ export function readTurns(form:HTMLFormElement):TurnMode {
   return turns==='full'||turns==='reinforce'?turns:'classic'
 }
 
+export function readTrial(form:HTMLFormElement) {
+  return new FormData(form).has('balance')
+}
+
 export function victorySettings() {
   return `<fieldset class="turn-rules">
     <legend>Turn order</legend>
     <select name="turns" aria-label="Turn order" aria-describedby="turns-help">
       ${Object.entries(turnNames).map(([mode,label])=>`<option value="${mode}">${esc(label)}</option>`).join('')}
     </select><p id="turns-help" aria-live="polite"></p>
+    <section class="trial-option" hidden>
+      <label><input type="checkbox" name="balance" aria-describedby="trial-help" disabled> Balance trial</label>
+      <p id="trial-help" aria-live="polite"></p>
+    </section>
   </fieldset>
   <fieldset class="win-rules">
     <legend>Victory rules</legend>
@@ -36,7 +45,7 @@ export function victorySettings() {
   </fieldset>`
 }
 
-export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
+export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack, first='A') {
   const field = form.querySelector<HTMLFieldSetElement>('.win-rules')!
   field.hidden = field.disabled = pack.id.startsWith('custom.')
   const timing=form.querySelector<HTMLFieldSetElement>('.turn-rules')!
@@ -46,14 +55,31 @@ export function bindVictory(form: HTMLFormElement, pack: Pack, initial = pack) {
   turns.value=initial.rules.turns??'classic'
   turns.onchange=explain
   const defaults = victoryBase(pack)
+  const box=timing.querySelector<HTMLInputElement>('[name=balance]')!
+  const option=timing.querySelector<HTMLElement>('.trial-option')!
+  const armor=form.querySelector<HTMLSelectElement>('[name=armor]')
+  const initiative=form.querySelector<HTMLSelectElement>('[name=initiative]')
+  box.checked=!!initial.rules.balance
+  box.onchange=explain
+  if(armor)armor.onchange=explain
+  if(initiative)initiative.onchange=explain
   const mode = field.querySelector('select')!
   const goal = field.querySelector<HTMLInputElement>('[name=goal]')!
   const rounds = field.querySelector<HTMLInputElement>('[name=rounds]')!
   function explain() {
     const order=readTurns(form)
-    const warning=order==='full'?' Experimental. Going first can give a large advantage, especially on Windward Span.':order==='reinforce'?' Experimental.':''
+    const eligible=order==='full'&&defaults.rules.id==='command.duel'
+    const facing=armor?armor.value==='facing':!!initial.rules.facing
+    option.hidden=!eligible
+    box.disabled=!eligible||facing
+    if(box.disabled)box.checked=false
+    const testing=readTrial(form)
+    const warning=testing?'':order==='full'?' Experimental. Going first can give a large advantage, especially on Windward Span.':order==='reinforce'?' Experimental.':''
     timing.querySelector('p')!.textContent=turnText[order]+' New pieces act next round.'+warning
     const elimination = mode.value === 'elimination'
+    option.querySelector('p')!.textContent=facing?'The balance trial needs standard armor.':
+      trialCopy(pack,elimination,initiative?.value??first)+' Tactical AI anticipates next round’s threats.'+
+      (elimination&&pack.id==='command.cloudbreak'?' Windward still favors the first player in bot tests.':'')
     goal.parentElement!.hidden = goal.disabled = elimination
     const note=field.querySelector('p')!
     note.textContent = elimination
@@ -118,6 +144,9 @@ export function showVictory(pack: Pack, v: Observation) {
       <p>Hold a gold site with a mobile piece at round end to earn 1 VP.</p>
       <p>The higher score wins when either side reaches ${goal} VP or round ${rounds} ends. Equal scores draw.</p>`}
     <h2>${esc(turnNames[turns])}</h2><p>${turnText[turns]} New pieces act next round.</p>
+    ${pack.rules.balance?`<h2>Balance trial</h2><p>${trialCopy(pack,!!elimination,v.first)}</p>
+      ${elimination?'<p>Seat '+secondSeat(v.first)+' · Auto Guard '+(v.autoGuardUsed?'spent':'ready')+'</p>':''}
+      <p>Tactical AI anticipates next round’s threats. After the match, swap sides to try the same deal.</p>`:''}
     <div>${['A','B'].map(seat=>{
       const army = forces(v,seat)
       return `<b class="${seat}">Seat ${seat} · ${elimination ? army.count+' in play · '+army.hp+' HP' : v.players[seat].vp+' VP'}</b>`

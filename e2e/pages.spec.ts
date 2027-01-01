@@ -77,3 +77,29 @@ test('Pages loads at the project subpath, shows its revision and waits for audio
   expect(sizes).toEqual(audioFiles.map(path=>readFileSync(resolve('public',path)).length))
   expect(errors).toEqual([])
 })
+
+test('A shared trial link opens setup once and leaves an existing match playable',async({page})=>{
+  const site='https://zevarix.github.io/command/'
+  await page.route('**/*',async route=>{
+    const url=route.request().url().split('?')[0]
+    const file=url===site?'index.html':url.slice(site.length)
+    if(!url.startsWith(site))return route.abort()
+    await route.fulfill({path:resolve(root,file)})
+  })
+  await page.goto(site+'?seed=275')
+  await page.click('[data-hand="1"]')
+  await page.locator('[data-cell="3"]').press('Enter')
+  await expect(page.locator('#game')).toHaveAttribute('data-revision','2')
+  const saved=()=>page.evaluate(()=>localStorage.getItem('command.stargazer.autosave'))
+  const before=await saved()
+  expect(before).toBeTruthy()
+  await page.goto(site+'?trial=1')
+  await expect(page.locator('#setup [name=balance]')).toBeChecked()
+  await expect(page.locator('#setup [name=turns]')).toHaveValue('full')
+  await expect(page).toHaveURL(site)
+  expect(await saved()).toBe(before)
+  await page.reload()
+  await expect(page.locator('#panel')).not.toBeVisible()
+  await expect(page.locator('#game')).toHaveAttribute('data-revision','2')
+  await expect(page.locator('#game')).toHaveAttribute('data-balance','false')
+})

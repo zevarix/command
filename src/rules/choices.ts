@@ -1,4 +1,5 @@
 import type { Action, Activation, Card, Cell, Facing, Pack, Pending, Piece, Player, State } from '../types'
+import { autoGuardApplies } from '../balance'
 import { aspectModifier, compass } from '../facing'
 import { distance, neighbors, paths, visible } from '../geometry'
 
@@ -169,9 +170,12 @@ export class Choices {
       const power = def.atk + Number(enemy.marked === p.owner)
       const angle = this.pack.rules.facing ? aspectModifier(enemy, p.cell, map.width) : 0
       const damage = Math.max(1, power + angle - cards[enemy.card].arm - Number(cover) - Number(!!enemy.guard))
-      const shot = {
-        kind: 'attack' as const, piece: p.id, target, cell, damage, label: 'Attack ' + cards[enemy.card].name,
+      const automatic = autoGuardApplies(this.pack, this.state, enemy, damage)
+      const shot: Omit<Action, 'id'> = {
+        kind: 'attack', piece: p.id, target, cell, damage: damage - Number(automatic),
+        label: 'Attack ' + cards[enemy.card].name,
       }
+      if (automatic) shot.autoGuard = true
       const splash = p.module === 'spread' ? this.enemies.filter(secondary =>
         distance(map, cell, secondary.cell) === 1 && visible(map, blocked, p.cell, secondary.cell)) : []
       if (!splash.length) this.offer(shot)

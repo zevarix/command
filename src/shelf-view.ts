@@ -32,7 +32,7 @@ function entryMarkup(row:Row,i:number){
  const readable=e&&compatible(e)
  const pack=readable&&'save' in e.data?resolveSave(e.data.save):undefined
  const kind=e&&pack?lineage(pack,label(e)==='Branch'):e?label(e):'Recovery'
- const variant=pack?[pack.presentation?.title,turnNames[pack.rules.turns??'classic'],pack.rules.facing?'Directional armor':'',
+ const variant=pack?[pack.presentation?.title,turnNames[pack.rules.turns??'classic'],pack.rules.balance?'Balance trial':'',pack.rules.facing?'Directional armor':'',
   pack.rules.elimination?'Elimination':pack.rules.goal+' VP',pack.rules.rounds+(pack.rules.rounds===1?' round':' rounds')]:[]
  const button=(key:string,name:string)=>`<button data-entry="${key}">${name}</button>`
  return `<article class="slot" data-index="${i}">

@@ -12,7 +12,7 @@ export function mapOrder(a:Action,pieces:readonly Piece[]){
   case 'move':return 'Move to '+pos(a.cell!)+' · 1 AP'
   case 'attack':{
    const angle=hitAngle(a,pieces)
-   return 'Attack · '+a.damage+' DMG before defense · 1 AP'+(angle?' · '+angle+' included':'')+(a.secondary?' · +1 splash':'')
+   return 'Attack · '+a.damage+' DMG before defense · 1 AP'+(a.autoGuard?' · Auto Guard −1 included':'')+(angle?' · '+angle+' included':'')+(a.secondary?' · +1 splash':'')
   }
   case 'deploy':return a.label+' · '+card!.cost+' CP · Ready next round'
   case 'tactic':{

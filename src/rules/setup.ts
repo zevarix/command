@@ -1,4 +1,5 @@
 import type { BoardMap, Cell, Pack, Player, Setup, State } from '../types'
+import { openingBonus } from '../balance'
 import { inBounds, neighbors, objectives } from '../geometry'
 
 function validateMap(map: BoardMap, seats: Setup['seats']): void {
@@ -103,6 +104,8 @@ export function create(pack: Pack, setup: Setup): State {
     occurrences.set(seat.deck, n + 1)
     return [seat.id, deal(pack, seat, seed, n)]
   }))
+  const bonus = openingBonus(pack)
+  if (bonus) players[seats.find(seat => seat.id !== first)!.id].cp += bonus
   return {
     revision: 0, round: 1, first, active: first, decision: first,
     passes: 0, pieces: [], blocked: [], players,

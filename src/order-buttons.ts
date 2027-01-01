@@ -18,7 +18,7 @@ function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean){
  const angle=hitAngle(a,pieces)
  switch(a.kind){
   case 'face':return ['north','Free','Turn this unit and end its turn. Front −1 damage, sides +1, rear +2.']
-  case 'attack':return ['aim',cost,'Deal '+a.damage+' damage before reactions.'+(angle?' Includes '+angle+' damage.':'')+(a.secondary?' The second target also takes 1 damage.':'')]
+  case 'attack':return ['aim',cost,'Deal '+a.damage+' damage before reactions.'+(a.autoGuard?' Includes −1 from automatic Guard.':'')+(angle?' Includes '+angle+' damage.':'')+(a.secondary?' The second target also takes 1 damage.':'')]
   case 'guard':return ['shield',cost,guard]
   case 'move':return ['move',cost,'Move to '+pos(a.cell!)+' once this turn.']
   case 'finish':if(pack.rules.turns==='full')return ['finish','','End this unit’s orders. '+(facing?'Choose a facing, then keep command.':'Your other ready units can still act.')]

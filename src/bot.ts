@@ -1,3 +1,4 @@
+import { autoGuardApplies } from './balance'
 import { aspectModifier } from './facing'
 import { hitPoints } from './rules/elimination'
 import { distance, objectives, paths, visible } from './geometry'
@@ -5,8 +6,10 @@ import type { Action, Cell, Decision, Observation, Pack, Piece } from './types'
 
 export type Difficulty = 'standard' | 'easy'
 
-/** Choose only from the deciding seat's options. No private state or shuffle seed. */
-export function choose(pack: Pack, view: Observation, difficulty: Difficulty = 'standard'): Action {
+/** Choose from the deciding seat's observation. Studies can run the same
+ * forecasting policy on both the original and playtest Full Command rules. */
+export function choose(pack: Pack, view: Observation, difficulty: Difficulty = 'standard',
+    forecast = !!pack.rules.balance): Action {
   if (view.self !== view.decision || !view.legal.length || view.outcome) {
     throw new Error('No decision for this seat')
   }
@@ -23,6 +26,11 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
   const holds = (p: Piece) => goals.includes(p.cell) && cards[p.card].mov > 0
   const finalRound = view.round === rules.rounds
   const lastScore = finalRound && !rules.elimination
+  const plan = forecast && standard && rules.turns === 'full'
+  // When acting second, our next exposure is after the round boundary.
+  // Guard, modules and Lockdown expire. Slowed and Disrupted persist.
+  const lastSide = plan && view.passes > 0 && !pending
+  const nextObstacles = lastSide ? pieces.map(p => p.cell) : undefined
   const obstacles = [...blocked, ...pieces.map(p => p.cell)]
   const dist = (a: Cell, b: Cell) => distance(map, a, b)
   const sight = (a: Cell, b: Cell) => visible(map, blocked, a, b)
@@ -47,21 +55,23 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     if (!routes.has(p)) {
       const c = cards[p.card]
       const slowed = p.slowed || (activation?.piece === p.id && activation.slowed)
-      routes.set(p, paths(map, obstacles, p.cell, c.mov ? Math.max(1, c.mov - Number(!!slowed)) : 0, c.effect === 'hover'))
+      const terrain = nextObstacles && p.owner !== self ? nextObstacles : obstacles
+      routes.set(p, paths(map, terrain, p.cell, c.mov ? Math.max(1, c.mov - Number(!!slowed)) : 0, c.effect === 'hover'))
     }
     return routes.get(p)!
   }
 
   const threats = new Map<Cell, number>()
   function danger(cell: Cell) {
-    if (!standard) return 0
+    if (!standard || (lastSide && finalRound)) return 0
     if (!threats.has(cell)) {
       let risk = 0
       for (const p of enemies) {
         const c = cards[p.card]
-        if (!p.ready || !c.atk) continue
-        const range = c.rng + Number(p.module === 'homing')
-        const canHit = (from: Cell) => from !== cell && dist(from, cell) <= range && sight(from, cell)
+        if ((!lastSide && !p.ready) || !c.atk) continue
+        const range = c.rng + Number(!lastSide && p.module === 'homing')
+        const canHit = (from: Cell) => from !== cell && dist(from, cell) <= range
+          && visible(map, lastSide ? [] : blocked, from, cell)
         if (canHit(p.cell)) risk += c.atk
         else if (!p.disrupted && [...moves(p).keys()].some(canHit)) risk += 0.6 * c.atk
       }
@@ -129,10 +139,13 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
       const marked = target.marked === self || mark === target.id
       const angle = rules.facing ? aspectModifier(target, from, map.width) : 0
       const damage = Math.max(1, c.atk + Number(marked) + angle - cards[target.card].arm - Number(cover) - Number(!!target.guard))
+      // Score a hypothetical move/brace/mark as the next shot. This does
+      // not spend the shared charge. Real attacks already include the bonus.
+      const direct = plan && autoGuardApplies(pack, view, target, damage) ? damage - 1 : damage
       const splash = p.module === 'spread' ? Math.max(0, ...enemies
         .filter(e => dist(e.cell, target.cell) === 1 && sight(from, e.cell))
         .map(e => hit(e, 1))) : 0
-      best = Math.max(best, hit(target, damage) + splash)
+      best = Math.max(best, hit(target, direct) + splash)
     }
     return best
   }
@@ -151,18 +164,18 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     }
     // Avoid spending a whole turn on an uncontested guard that expires before
     // any enemy can act. Keep useful support activations available.
-    if (!best && !danger(p.cell)) {
+    if (!best && (lastSide || !danger(p.cell))) {
       const supply = effect === 'generate' && p.charges && me.cp && !lastScore
         && allies.length < rules.cap && allies.filter(a => cards[a.card].type === 'token').length < rules.tokenCap
       const assist = allies.some(a => dist(a.cell, p.cell) === 1 &&
-        ((effect === 'repair' && a.hp < cards[a.card].hp) || (effect === 'protect' && danger(a.cell))))
+        ((effect === 'repair' && a.hp < cards[a.card].hp) || (effect === 'protect' && !lastSide && danger(a.cell))))
       const mark = effect === 'mark' && enemies.some(e => dist(p.cell, e.cell) <= 3 && sight(p.cell, e.cell))
       if (!supply && !assist && !mark) return -1
     }
     return 6 + best + Math.min(danger(p.cell), p.hp) * 4
   }
 
-  const reserve = standard && !me.reacted && view.hand.some(id => cards[id].effect === 'cover')
+  const reserve = standard && !lastSide && !me.reacted && view.hand.some(id => cards[id].effect === 'cover')
     && allies.some(p => danger(p.cell) >= 2)
   function deployment(a: Action) {
     const c = cards[a.card!]
@@ -200,6 +213,7 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
     }
     if (!standard) return -1
     if (c.effect === 'lockdown') {
+      if (lastSide) return -1
       // Screen a vulnerable unit or scorer from direct fire. Penalize cutting
       // off our own ready shooters along the same line.
       const wall = [...blocked, a.cell!]
@@ -275,16 +289,19 @@ export function choose(pack: Pack, view: Observation, difficulty: Difficulty = '
         return hit(piece(a.target!), a.damage!) + secondary + (entry ? 75 : 0)
       }
       case 'move': return advance(actor!, a.cell!) + (follow ? shot(actor!, a.cell!) : 0)
-      case 'guard': return 1 + Math.min(6, danger(actor!.cell))
+      case 'guard': return lastSide ? -1 : 1 + Math.min(6, danger(actor!.cell))
       case 'ability': {
         const p = actor!
         const c = cards[p.card]
         switch (c.effect) {
           case 'repair': return heal(piece(a.target!))
           case 'generate': return lastScore && !goals.includes(a.cell!) ? -1 : 24 + position(a.cell!, cards[c.creates!].mov)
-          case 'protect': return 2 + 5 * danger(piece(a.target!).cell)
+          case 'protect': return lastSide ? -1 : 2 + 5 * danger(piece(a.target!).cell)
           case 'mark': return follow ? shot(p, p.cell, false, a.target) + 1 : 3
-          case 'brace': return 2 + (follow ? shot(p, p.cell, true) : 0)
+          case 'brace': {
+            const braced = follow ? shot(p, p.cell, true) : 0
+            return lastSide && !braced ? -1 : 2 + braced
+          }
           default: return -1
         }
       }

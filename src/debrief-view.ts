@@ -63,7 +63,7 @@ export function showDebrief(game: Match, options: Review) {
   const cache=new Map<Side,ReturnType<typeof moments>>()
   dialog('Match debrief',`<section id="debrief" class="debrief">
     <div class="db-summary ${tone(winner)}">
-      <div><small>${esc(location)} · ${esc(turnNames[pack.rules.turns??'classic'])} · ${rules} · ${report.cap} ${report.cap===1?'round':'rounds'}${report.branch!==undefined?' · Branch at '+report.branch:''}${report.modified?' · Custom rules':''}</small>
+      <div><small>${esc(location)} · ${esc(turnNames[pack.rules.turns??'classic'])}${pack.rules.balance?' · Balance trial':''} · ${rules} · ${report.cap} ${report.cap===1?'round':'rounds'}${report.branch!==undefined?' · Branch at '+report.branch:''}${report.modified?' · Custom rules':''}</small>
       <h2>${winner?`Seat ${esc(winner)} wins`:'Draw'}</h2>
       <p>${esc(report.reason)}</p></div>
       <div class="db-score">${score(last)}<small>${vp?'Final VP':'Survivors'}</small></div>

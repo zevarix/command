@@ -30,6 +30,7 @@ export function observe(pack: Pack, state: State, seat: Seat): Observation {
   }
   if (state.followUp) view.followUp = true
   if (state.lateWipe) view.lateWipe = true
+  if (state.autoGuardUsed) view.autoGuardUsed = true
   if (activation) view.activation = { ...activation }
   if (pending) view.pending = { ...pending }
   if (outcome) view.outcome = { ...outcome }
@@ -169,6 +170,15 @@ class Transition {
         if (action.secondary) s.pending.secondary = action.secondary
         s.decision = defender.owner
         this.log(kind, this.name(p) + ' attacks ' + this.name(defender), defender.cell)
+        if (action.autoGuard) {
+          // Damage was priced in the legal shot. The marker prevents Shield
+          // Link from stacking and resolves like a normal Guard on contact.
+          s.autoGuardUsed = true
+          s.pending.autoGuard = true
+          defender.guard = true
+          this.log('guard', defender.owner + ' uses automatic Guard at ' +
+            this.coordinate(defender.cell) + ' · −1 damage', defender.cell)
+        }
         // Reserve AP at announcement, then resolve exactly once. No animation
         // callback or attacker-side command is needed for a pending attack.
         const options = new Choices(this.pack, s).enumerate()

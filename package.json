@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs && npm run build:rooms && node scripts/pilot.mjs",
     "test": "tsx --test tests/*.test.ts",
+    "study:balance": "tsx scripts/balance-study.ts",
     "bench": "tsx scripts/benchmark.ts",
     "preview": "vite preview --host 127.0.0.1",
     "accept": "playwright test",

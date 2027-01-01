@@ -32,3 +32,22 @@
 .turn-rules legend{color:var(--cyan);font:600 19px var(--title);padding:0 6px}
 .turn-rules select{width:100%;font-size:16px;font-weight:700;min-height:42px;color:var(--ink)}
 #panel .turn-rules p{margin:9px 0 0;font-size:14px;line-height:1.36}
+
+#trial-shortcut{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 14px;padding:10px 14px;background:linear-gradient(105deg,#12394b,#0b1e30);border-color:#4297b5;color:var(--cyan);font:600 21px var(--title);text-align:left}
+#trial-shortcut:hover{border-color:var(--cyan)}
+#trial-shortcut span{flex:1}
+#trial-shortcut small{display:block;letter-spacing:.04em;color:#c8e0ed;font:500 13px var(--mono)}
+#trial-shortcut svg{width:22px;height:22px}
+.trial-option{margin-top:12px;padding:10px 12px 12px;border:1px solid #486379;border-radius:5px}
+.trial-option:has(:checked){border-color:#419fbd;background:#0e3041}
+.trial-option label{display:flex;align-items:center;gap:10px;color:var(--cyan);font:600 20px var(--title);min-height:32px;cursor:pointer}
+.trial-option input{margin:0;width:20px;height:20px;cursor:pointer}
+.trial-option:has(:disabled) label{color:#afc4d3;cursor:default}
+#panel #trial-help{margin-top:4px;color:#e1f0f8}
+#game[data-balance=true] .round>small:first-child{color:var(--cyan);letter-spacing:.02em}
+#pair-feedback{padding:12px;margin:14px 0;border:1px solid #43627a;border-radius:7px;background:#0b1b2b}
+#pair-feedback h2{margin:0 0 10px}
+#pair-feedback label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:9px 0}
+#pair-feedback select{color:var(--ink);font-size:16px;min-height:42px}
+#panel #pair-feedback p{font-size:14px;margin-bottom:0}
+#swap-sides{width:100%}

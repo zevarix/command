@@ -11,7 +11,7 @@ export const lock = Object.freeze({
   format: 'command.ranked/1', season: 'relay-1',
   pack: 'stargazer.foundations@0.1.0', rules: 'command.duel@1', map: 'relay-07@1',
   content: '911261e8b1c1c2b2fb489c066d531ec3fd6cc20f6537ec90324d0e10786940fc',
-  sources: '94ca5f7af237cd5cdcf35a9bb4c9d5aef309382afdf1529f91e74b34fc776301',
+  sources: '98764fdec7a3766239842a9ccacf5067fabb83e8895cedfc67c64da2ccff5844',
 })
 
 function sha(value: unknown) {
@@ -19,7 +19,7 @@ function sha(value: unknown) {
 }
 
 export function qualifiedPack() {
-  const files = ['engine', 'rules/setup', 'rules/choices', 'rules/elimination', 'geometry', 'facing', 'replay', 'pack']
+  const files = ['balance', 'engine', 'rules/setup', 'rules/choices', 'rules/elimination', 'geometry', 'facing', 'replay', 'pack']
   const sources = files.map(path => readFileSync(new URL('../' + path + '.ts', import.meta.url), 'utf8')
     .replaceAll('\r\n', '\n'))
   const copy = structuredClone(pack)

@@ -4,11 +4,21 @@
 
 A free, offline 3D tactical card game and a setting-independent rules engine. The first pack, **S.T.A.R.G.A.Z.E.R.: Command**, puts Stargazer Response and Facility Security on opposite sides of Relay Station 07. Spend command points on cards, maneuver your squad and hold the three gold sites.
 
-**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.8/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
+**[Play in your browser](https://zevarix.github.io/command/)** · [Download Command.html](https://github.com/zevarix/command/releases/download/v0.1.0-preview.9/Command.html) · [Practice Hold D4](docs/lesson.md) · [Build from source](#build-from-source)
 
 Bookmark the browser version. It saves each order locally, including AI moves. Refresh or reopen the page in the same browser profile to continue automatically. The game menu shows the save status and web build.
 
 **Try Full Command** in **Game menu → Turn order**. Play affordable cards and command your ready units in any order, then choose **End turn**. Each piece can act once per round. Newly deployed pieces wait until next round. **Reinforce & Order** lets you deploy and then order one ready unit. **Alternating** keeps the original card-or-unit turns. Both new modes are local skirmish experiments. On Windward Span, Full Command can strongly favor the first player.
+
+**[Try the balance changes](https://zevarix.github.io/command/?trial=1)** in **Game menu → Balance trial → Start new match**. The shortcut selects Full Command and standard armor for a local duel. To keep the same deal after a game, use **Customize rematch → Full Command → Balance trial**. Existing saves and replays keep their original rules.
+
+| Victory rule | What changes in the trial |
+| --- | --- |
+| Relay Station 07 · VP | The second player starts with 6 CP. |
+| Windward Span · VP | The second player starts with 7 CP. Both sides deploy only in B, C, E and F. All movement routes stay open. |
+| Elimination · either map | Both open with 5 CP. Once per match, the second side automatically blocks 1 damage from the first direct hit of 2 or more against an unguarded unit. Normal deployment zones apply. |
+
+The VP bonus applies once. Normal income and banking continue. The trial’s Tactical AI considers threats from units that will refresh before firing. Select the round counter to check the active rules. After a trial, choose **Swap sides** to keep the opening seat, decks and shuffle while exchanging controllers. In hotseat, trade places. You can download optional notes on combos and counterplay before swapping. Nothing is uploaded. [See the paired study and known imbalances](docs/balance-study.md).
 
 **[Review a finished duel](docs/debrief.md)** to see how sites, losses and reinforcements changed the outcome. Try a decision again or customize a rematch with the same deal.
 
@@ -24,7 +34,7 @@ On a finished duel, choose **Customize rematch** to try new rules with the same 
 
 ## Connected Command
 
-**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.8/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
+**[Download Command Rooms](https://github.com/zevarix/command/releases/download/v0.1.0-preview.9/Command-Rooms.zip)** for a local browser duel. Extract the folder and run `node rooms.mjs` with Node.js 22.13 or newer. Open the printed address in two browser profiles on that computer, choose the same pack and share an invite or select **Find match** in both. Refresh in the same profile to reconnect. [Room guide](docs/rooms.md)
 
 Both players get a 3D view facing their own side, with an overhead grid available at any time. Restart the local host in the same operating system account to recover a room. Five-minute deadlines keep running. [Local recovery](docs/recovery.md)
 
