@@ -1,3 +1,4 @@
+import { cardById } from '../rules/cards'
 import { choose, type Provider } from '../bot'
 import { distance, objectives } from '../geometry'
 import { pack } from '../pack'
@@ -14,7 +15,7 @@ export const rush: Provider = view => {
   const priority = (a: Action) => {
     switch (a.kind) {
       case 'activate': return 50 - steps(a.cell!)
-      case 'deploy': return 20 + pack.cards[a.card!].mov * 2 - steps(a.cell!)
+      case 'deploy': return 20 + cardById(pack.cards, a.card!).mov * 2 - steps(a.cell!)
       case 'tactic': return 1
       case 'attack': return 50 + a.damage!
       case 'move': {

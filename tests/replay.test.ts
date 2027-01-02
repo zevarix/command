@@ -1,3 +1,4 @@
+import { fixtureAt, jsonRoundTrip } from './fixtures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Match,hash } from '../src/replay'
@@ -21,7 +22,7 @@ function intercept(){
  act(m,'activate',38);act(m,'attack',24)
  return m
 }
-test('Take Command at a real Heavy Brute shot, through the ordinary legal opening',()=>{
+void test('Take Command at a real Heavy Brute shot, through the ordinary legal opening',()=>{
  const m=intercept(),cursor=m.length,v=m.view()
  assert.equal(v.active,'B');assert.equal(v.decision,'A');assert.equal(v.pending?.damage,3)
  assert.equal(m.view('B').legal.length,0)
@@ -32,6 +33,8 @@ test('Take Command at a real Heavy Brute shot, through the ordinary legal openin
  assert.equal(yes.branch?.recording,m.id)
  assert.equal(yes.branch?.stateHash,m.snapshot(cursor).hash)
  assert.equal(yes.unranked,true)
+ assert.equal(Object.hasOwn(yes,'unranked'),false)
+ assert.equal(Reflect.set(yes,'unranked',false),false)
  assert.deepEqual(act(yes,'react',undefined,'N02'),step)
  act(no,'decline')
  assert.equal(yes.view().pieces.find(p=>p.cell===24)?.hp,2)
@@ -41,11 +44,11 @@ test('Take Command at a real Heavy Brute shot, through the ordinary legal openin
   assert.ok(!replay.view().pending)
   assert.throws(()=>replay.play(step.command))
   assert.equal(replay.view().decision,'B')
-  assert.equal(Match.load(pack,JSON.parse(JSON.stringify(replay.exportPrivate()))).id,replay.id)
+  assert.equal(Match.load(pack,jsonRoundTrip(replay.exportPrivate())).id,replay.id)
  }
  assert.equal(JSON.stringify(m.exportPrivate()),before)
 })
-test('complete bot match restores byte-for-byte without controller calls and rejects drift',()=>{
+void test('complete bot match restores byte-for-byte without controller calls and rejects drift',()=>{
  const m=new Match(pack,setup(25))
  while(!m.result&&m.length<500){
   const v=m.view()
@@ -53,7 +56,7 @@ test('complete bot match restores byte-for-byte without controller calls and rej
  }
  assert.ok(m.result)
  assert.equal(m.at(0).revision,0)
- const t=m.exportPrivate(), reloaded=Match.load(pack,JSON.parse(JSON.stringify(t)))
+ const t=m.exportPrivate(), reloaded=Match.load(pack,jsonRoundTrip(t))
  assert.deepEqual(reloaded.result,m.result);assert.equal(reloaded.snapshot().hash,m.snapshot().hash)
  assert.equal(Match.restore(pack,m.snapshot()).id,m.id)
  assert.throws(()=>m.fork(m.length))
@@ -64,6 +67,6 @@ test('complete bot match restores byte-for-byte without controller calls and rej
  assert.throws(()=>Match.restore(pack,{...m.snapshot(),hash:'x'}))
  assert.throws(()=>Match.load(pack,m.publicLog() as never))
  assert.doesNotMatch(JSON.stringify(m.publicLog()),/"(hand|pile|seed|setup|parent|steps|snapshot|command|hash)":/)
- t.steps[1].events.push({kind:'forged',text:'made up'})
+ fixtureAt(t.steps, 1).events.push({kind:'forged',text:'made up'})
  assert.throws(()=>Match.load(pack,t))
 })

@@ -26,7 +26,7 @@ for(const enabled of [false,true])test('Pilot '+(enabled?'requires explicit sign
       'Access-Control-Allow-Headers':'authorization, content-type, apikey','Access-Control-Allow-Methods':'POST'}
     if(req.method()==='OPTIONS')return route.fulfill({headers,status:204})
     if(url.endsWith('grant_type=password'))return route.fulfill({headers,json:{access_token:'pilot-test'}})
-    expect(req.headers().authorization).toBe('Bearer pilot-test')
+    expect(req.headers()['authorization']).toBe('Bearer pilot-test')
     if(url.endsWith('scope=local'))return route.fulfill({headers,status:204})
     expect(req.postDataJSON()).toEqual({type:'read'})
     return route.fulfill({headers,status:403,json:{error:'Denied'}})
@@ -56,7 +56,8 @@ test('the pilot wakes once when the final scoreboard expires',async({page})=>{
   await page.clock.install({time:now})
   const host=new Rooms({deal:()=>2,now:()=>now})
   const a=host.open(),b=host.open()
-  const pack=host.read(a).packs[0].id
+  const pack=host.read(a).packs[0]?.id
+  if(!pack) throw Error('Missing pack')
   host.send(a,{type:'queue',pack})
   host.send(b,{type:'queue',pack})
   while(host.read(a).phase==='playing'){

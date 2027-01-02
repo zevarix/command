@@ -25,19 +25,19 @@ function checkShape(value:unknown):asserts value is Command {
   const shape=(...keys:string[])=>Object.keys(c).length===keys.length+1 &&
     keys.every(k=>k==='revision' ? Number.isSafeInteger(c[k]) && Number(c[k])>=0 :
       typeof c[k]==='string' && c[k].length>0 && c[k].length<=80)
-  switch (c.type) {
+  switch (c['type']) {
     case 'create': case 'queue': if (shape('pack')) return; break
     case 'join': if (shape('pack','invite')) return; break
     case 'cancel': case 'leave': if (shape('room')) return; break
-    case 'report': if (shape('room','reason') && ['conduct','stalling','bug'].includes(String(c.reason))) return; break
+    case 'report': if (shape('room','reason') && ['conduct','stalling','bug'].includes(String(c['reason']))) return; break
     case 'play': if (shape('room','revision','action',...('piece' in c?['piece']:[]))) return; break
   }
   reject(400,'Invalid room command.')
 }
 
-type Session = { room?:Room; reason?:string; seen:number; posts:number; reads:number; reset:number }
-type Report = {room:string; from:string; reason:ReportReason; revision:number; at:number}
-type Room = {
+interface Session { room?:Room; reason?:string; seen:number; posts:number; reads:number; reset:number }
+interface Report {room:string; from:string; reason:ReportReason; revision:number; at:number}
+interface Room {
   id:string; pack:Pack; mode:'invite'|'community'; members:Session[]; expires:number
   invite?:string; game?:Match; end?:string; reported:Set<string>; receipts:Map<number,string>
 }
@@ -46,16 +46,16 @@ function orders(game:Match,start:Action) {
   return game.previewUnit(start).legal.filter(a=>a.kind!=='finish')
 }
 type SavedSession = Omit<Session,'room'> & {key:string}
-type SavedRoom = {
+interface SavedRoom {
   id:string; pack:string; mode:Room['mode']; expires:number; members:(string|null)[]
   invite?:string; end?:string
   game?:{seed:number; commands:number[]; check:string}
 }
-type Recovery = {
+interface Recovery {
   admitted:number; peak:number; slots:number; remaining:number
   sessions:SavedSession[]; reports:Report[]; rooms:SavedRoom[]
 }
-export type RoomSnapshot = {format:'command.rooms/1';state:Recovery;check:string}
+export interface RoomSnapshot {format:'command.rooms/1';state:Recovery;check:string}
 
 function digest(input:string) {
   return createHash('sha256').update(input).digest('hex')
@@ -63,8 +63,11 @@ function digest(input:string) {
 // JSONB may reorder object fields. This checksum detects drift in trusted
 // storage. Only a trusted authority can read or write the private data.
 function checksum(value:unknown) {
-  return digest(JSON.stringify(value,(_,v)=>v && typeof v==='object'&&!Array.isArray(v)
-    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v))
+  return digest(JSON.stringify(value,(_,v:unknown)=>{
+    if (!v || typeof v!=='object' || Array.isArray(v)) return v
+    const fields:[string,unknown][] = Object.entries(v)
+    return Object.fromEntries(fields.sort(([a],[b])=>a<b?-1:a>b?1:0))
+  }))
 }
 function verify(ok:unknown):asserts ok {
   if(!ok)throw Error('Invalid room checkpoint')
@@ -110,7 +113,7 @@ export class Rooms {
     const keys=new Map([...this.#sessions].map(([key,m])=>[m,key]))
     const state:Recovery={
       admitted:this.#admitted,peak:this.#peak,slots:this.#slots,remaining:this.#budget.remaining,
-      sessions:[...this.#sessions].map(([key,{room,...m}])=>({key,...m})),
+      sessions:[...this.#sessions].map(([key,{reason,seen,posts,reads,reset}])=>({key,seen,posts,reads,reset,...(reason?{reason}:{})})),
       reports:this.reports(),
       rooms:[...this.#rooms].map(r=>({
         id:r.id,pack:r.pack.id,mode:r.mode,expires:r.expires,
@@ -124,7 +127,7 @@ export class Rooms {
   readonly #cache=new WeakMap<Match,NonNullable<SavedRoom['game']>>()
   #recording(game:Match) {
     let entry=this.#cache.get(game)
-    if(!entry||entry.commands.length!==game.length){
+    if(entry?.commands.length!==game.length){
       entry={seed:game.seed,commands:game.exportPrivate().steps.map(s=>Number(s.command.action.split('.')[1])),check:game.id}
       this.#cache.set(game,entry)
     }
@@ -141,13 +144,15 @@ export class Rooms {
       verify(natural(s.admitted,ceiling.admissions)&&natural(s.remaining,ceiling.admissions-s.admitted)&&
         natural(s.slots,ceiling.simultaneous)&&natural(s.peak,Math.min(s.admitted,ceiling.simultaneous))&&
         s.rooms.length<=s.peak&&checksum(s)===snapshot.check)
-      const host=new Rooms({...options,slots:s.slots,allowance:s.remaining,available:undefined})
+      const initial={...options,slots:s.slots,allowance:s.remaining}
+      delete initial.available
+      const host=new Rooms(initial)
       host.#admitted=s.admitted
       host.#peak=s.peak
       for(const {key,seen,posts,reads,reset,reason} of s.sessions){
         verify(typeof key==='string'&&/^[a-f0-9]{64}$/.test(key)&&!host.#sessions.has(key))
         verify([seen,posts,reads,reset].every(x=>natural(x))&&(reason===undefined||reason===closed||reason===expired))
-        host.#sessions.set(key,{seen,posts,reads,reset,reason})
+        host.#sessions.set(key,{seen,posts,reads,reset,...(reason?{reason}:{})})
       }
       const submitted=new Set<string>()
       for(const {room,from,reason,revision,at} of s.reports){
@@ -168,7 +173,7 @@ export class Rooms {
           invites.add(invite)
         }
         verify(!!invite===(!game&&mode==='invite')&&(!end||game&&typeof end==='string'))
-        const r:Room={id,mode,pack,expires,invite,members:[],reported:new Set(),receipts:new Map()}
+        const r:Room={id,mode,pack,expires,...(invite?{invite}:{}),members:[],reported:new Set(),receipts:new Map()}
         for(const key of members){
           if(key===null){
             verify(end)
@@ -186,7 +191,7 @@ export class Rooms {
           if(r.end||end===undefined)verify(r.end===end)
           else verify(end===timeout(r.game!.decision)||
             members.some((key,i)=>key===null&&end===departed(i===0?'A':'B')))
-          r.end=end
+          if(end!==undefined)r.end=end
           r.expires=expires
         }
         for(const report of host.#reports)if(report.room===id){
@@ -218,13 +223,15 @@ export class Rooms {
     while(game.length<saved.commands.length){
       const n=game.length
       const legal=game.view().legal
-      const first=legal[saved.commands[n]]
+      const ordinal=saved.commands[n]
+      verify(ordinal!==undefined)
+      const first=legal[ordinal]
       verify(first)
       const piece=first.kind==='activate'?first.piece:undefined
       const revision=n+(piece?1:0)
       verify(revision<saved.commands.length)
       const action=revision+'.'+saved.commands[revision]
-      this.#play(r,game.decision,{type:'play',room:r.id,revision:n,piece,action},legal)
+      this.#play(r,game.decision,{type:'play',room:r.id,revision:n,...(piece?{piece}:{}),action},legal)
     }
     verify(game.id===saved.check)
     this.#cache.set(game,{seed:saved.seed,commands:[...saved.commands],check:saved.check})
@@ -283,7 +290,7 @@ export class Rooms {
         if(now<r.expires)continue
       }
       for(const m of r.members)if(m.room===r){
-        m.room=undefined
+        delete m.room
         m.reason=r.game?closed:expired
       }
       this.#rooms.delete(r)
@@ -310,15 +317,15 @@ export class Rooms {
     const m=this.#session(token,true)
     const r=m.room
     const base={stamp:this.#stamp(m),packs:catalog}
-    if(!r)return {...base,phase:'lobby',reason:m.reason}
+    if(!r)return {...base,phase:'lobby',...(m.reason?{reason:m.reason}:{})}
     const info={...base,room:r.id,pack:r.pack.id,mode:r.mode,expires:r.expires}
-    if(!r.game)return {...info,phase:'waiting',invite:r.invite}
+    if(!r.game)return {...info,phase:'waiting',...(r.invite?{invite:r.invite}:{})}
     const seat=this.#seat(r,m), game=r.game
     const view=game.view(seat)
     const previews:Record<string,Action[]>={}
     for(const a of view.legal)if(!r.end&&a.kind==='activate')previews[a.piece!]=orders(game,a)
     return {...info,phase:r.end?'finished':'playing',opponentOnline:this.#online(r,m),
-      reason:r.end,reported:r.reported.has(seat),view:r.end?{...view,legal:[]}:view,
+      ...(r.end?{reason:r.end}:{}),reported:r.reported.has(seat),view:r.end?{...view,legal:[]}:view,
       previews,events:game.events(game.length,Math.max(0,game.length-6)).slice(-8)}
   }
   #admit(m:Session,c:Extract<Command,{pack:string}>) {
@@ -332,7 +339,7 @@ export class Rooms {
       const game=new Match(selected,setup(this.#deal(),Object.keys(selected.decks)))
       waiting.members.push(m)
       waiting.game=game
-      waiting.invite=undefined
+      delete waiting.invite
       waiting.expires=this.#now()+windowMs
       m.room=waiting
     }else{
@@ -343,12 +350,12 @@ export class Rooms {
         do {code=randomBytes(6).toString('hex').toUpperCase()} while([...this.#rooms].some(r=>r.invite===code))
       }
       m.room={id:randomUUID(),pack:selected,mode:c.type==='queue'?'community':'invite',members:[m],
-        invite:code,expires:this.#now()+windowMs,reported:new Set(),receipts:new Map()}
+        ...(code?{invite:code}:{}),expires:this.#now()+windowMs,reported:new Set(),receipts:new Map()}
       this.#rooms.add(m.room)
       this.#admitted++
       this.#peak=Math.max(this.#peak,this.#rooms.size)
     }
-    m.reason=undefined
+    delete m.reason
   }
   #play(r:Room,seat:string,c:Extract<Command,{type:'play'}>,knownLegal?:Action[]) {
     const game=r.game!
@@ -383,16 +390,16 @@ export class Rooms {
     if('pack' in value)this.#admit(m,value)
     else{
       const r=m.room
-      if(!r||r.id!==value.room)reject(409,'This room is no longer active.')
+      if(r?.id!==value.room)reject(409,'This room is no longer active.')
       const seat=this.#seat(r,m)
       if(value.type==='cancel'){
         if(r.game)reject(409,'An opponent has joined. Check the match before leaving.')
         this.#rooms.delete(r)
-        m.room=undefined
+        delete m.room
       }else if(value.type==='leave'){
         if(!r.game)reject(409,'Cancel this waiting room instead.')
         if(!r.end)this.#finish(r,departed(seat))
-        m.room=undefined
+        delete m.room
         if(!r.members.some(o=>o.room===r))this.#rooms.delete(r)
       }else if(!r.game)reject(409,'Waiting for an opponent.')
       else if(value.type==='report'){

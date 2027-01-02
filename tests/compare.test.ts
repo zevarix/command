@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {choose} from '../src/bot'
@@ -7,7 +8,7 @@ import {compare,examplePair,isSource} from '../src/compare'
 import {pack,setup} from '../src/pack'
 import {Match} from '../src/replay'
 
-test('D4 comparison shows immediate survival and five later points from the relay',()=>{
+void test('D4 comparison shows immediate survival and five later points from the relay',()=>{
   const [a,b]=examplePair()
   const snapshots=[a.exportPrivate(),b.exportPrivate()]
   const {common,before,original,branch,difference}=compare(a,b)
@@ -21,22 +22,22 @@ test('D4 comparison shows immediate survival and five later points from the rela
   assert.deepEqual(before.seats.A,{cp:8,vp:1,hp:3})
   assert.deepEqual(original.after.seats.A,{cp:7,vp:1,hp:2})
   assert.deepEqual(branch.after.seats.A,{cp:8,vp:1,hp:0})
-  assert.deepEqual([before.control.D4,original.after.control.D4,branch.after.control.D4],['A','A',null])
+  assert.deepEqual([before.control['D4'],original.after.control['D4'],branch.after.control['D4']],['A','A',null])
   assert.deepEqual(original.relayScores,{A:5,B:0})
   assert.deepEqual(branch.relayScores,{A:0,B:0})
   const {latest:x}=original,{latest:y}=branch
-  assert.deepEqual([x.round,x.seats.A.vp,x.seats.B.vp,x.outcome?.winner],[7,8,3,'A'])
-  assert.deepEqual([y.round,y.seats.A.vp,y.seats.B.vp,y.outcome?.winner],[8,4,4,null])
+  assert.deepEqual([x.round,fixtureAt(x.seats, 'A').vp,fixtureAt(x.seats, 'B').vp,x.outcome?.winner],[7,8,3,'A'])
+  assert.deepEqual([y.round,fixtureAt(y.seats, 'A').vp,fixtureAt(y.seats, 'B').vp,y.outcome?.winner],[8,4,4,null])
   assert.deepEqual(x.control,{A4:'A',D4:'A',G4:'B'})
   assert.deepEqual(y.control,{A4:'A',D4:null,G4:'B'})
   assert.deepEqual([a.exportPrivate(),b.exportPrivate()],snapshots)
   const retry=a.fork(common)
-  retry.play(b.exportPrivate().steps[common].command)
+  retry.play(fixtureAt(b.exportPrivate().steps, common).command)
   assert.equal(retry.snapshot().hash,b.snapshot(common+1).hash)
   assert.deepEqual([a.exportPrivate(),b.exportPrivate()],snapshots)
 })
 
-test('prefix reflects actual play, even if the branch began several orders earlier',()=>{
+void test('prefix reflects actual play, even if the branch began several orders earlier',()=>{
   const [a,b]=examplePair()
   const early=a.fork(8)
   for(const step of b.exportPrivate().steps.slice(8,16))early.play(step.command)
@@ -53,7 +54,7 @@ test('prefix reflects actual play, even if the branch began several orders earli
   assert.doesNotMatch(JSON.stringify(result),/"(?:hand|pile|discard|setup|steps|command|legal)"/)
 })
 
-test('identical lines, shorter recordings and first-choice divergence have valid boundaries',()=>{
+void test('identical lines, shorter recordings and first-choice divergence have valid boundaries',()=>{
   const [a]=examplePair()
   const equal=compare(a,a)
   assert.equal(equal.common,a.length)
@@ -64,33 +65,33 @@ test('identical lines, shorter recordings and first-choice divergence have valid
   assert.equal(shorter.branch.action,undefined)
   assert.deepEqual(shorter.branch.latest,shorter.before)
   const child=a.fork(0)
-  child.play({seat:'A',revision:0,action:child.view().legal[0].id})
+  child.play({seat:'A',revision:0,action:fixtureAt(child.view().legal, 0).id})
   const initial=compare(a,child)
   assert.equal(initial.common,0)
   assert.equal(initial.last,undefined)
   assert.deepEqual(initial.before.pieces,[])
-  assert.equal(initial.original.after.seats.A.hp,3)
-  assert.equal(initial.branch.after.seats.A.hp,4)
+  assert.equal(fixtureAt(initial.original.after.seats, 'A').hp,3)
+  assert.equal(fixtureAt(initial.branch.after.seats, 'A').hp,4)
 })
 
-test('different starts or divergent steps cannot claim a shared replay',()=>{
+void test('different starts or divergent steps cannot claim a shared replay',()=>{
   const [a,b]=examplePair()
   assert.throws(()=>compare(a,new Match(pack,setup(276))),/same opening/)
   assert.throws(()=>compare(a,new Match(pack,setup(275,undefined,'B'))),/same opening/)
   const invalid=b.exportPrivate()
-  invalid.steps[14].events[0].text='Other event'
+  fixtureAt(fixtureAt(invalid.steps, 14).events, 0).text='Other event'
   b.exportPrivate=()=>invalid
   assert.throws(()=>compare(a,b),/diverged/)
 })
 
-test('a real archive ID cannot attach a parent if recorded orders diverged before the claimed revision',()=>{
+void test('a real archive ID cannot attach a parent if recorded orders diverged before the claimed revision',()=>{
   const [a,b]=examplePair()
   const other=b.snapshot(16)
   other.tape.parent={recording:a.id,revision:16,stateHash:other.hash}
   assert.equal(isSource(a,Match.restore(pack,other)),false)
 })
 
-test('the Switchyard comparison attributes the new route and casualty to the right line',()=>{
+void test('the Switchyard comparison attributes the new route and casualty to the right line',()=>{
   function complete(game:Match){
     const content=game.contentPack()
     while(!game.result){
@@ -113,7 +114,7 @@ test('the Switchyard comparison attributes the new route and casualty to the rig
   assert.ok(branch.mission?.lost.includes('Swift'))
 })
 
-test('a modified mission branch counts pieces and HP and cannot create an official report',()=>{
+void test('a modified mission branch counts pieces and HP and cannot create an official report',()=>{
   const mission=beginMission(undefined,0)
   const variant=skirmishPack(mission.contentPack(),{mode:'elimination',goal:8,rounds:1})
   const game=new Match(variant,mission.exportPrivate().setup)
@@ -126,8 +127,8 @@ test('a modified mission branch counts pieces and HP and cannot create an offici
   const child=game.fork(0)
   while(!child.result)play(child,'pass')
   const {difference,original,branch}=compare(game,child)
-  assert.deepEqual(difference,{round:1,rows:[{label:'A',original:'1 in play · '+original.latest.seats.A.hp+' HP',branch:'0 in play · 0 HP'}]})
-  assert.ok(original.latest.seats.A.hp>0)
+  assert.deepEqual(difference,{round:1,rows:[{label:'A',original:'1 in play · '+fixtureAt(original.latest.seats, 'A').hp+' HP',branch:'0 in play · 0 HP'}]})
+  assert.ok(fixtureAt(original.latest.seats, 'A').hp>0)
   assert.equal(original.mission,undefined)
   assert.equal(branch.mission,undefined)
   for(const line of [game,child]){

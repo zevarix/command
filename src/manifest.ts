@@ -60,7 +60,7 @@ function validateMap(map:Pack['map']){
  int(map.height,'map.height',4,9)
  const size=map.width*map.height
  list(map.tiles,'map.tiles',size,size)
- for(let i=0;i<size;i++)check(terrain.includes(map.tiles[i]),'map.tiles['+i+']','Unknown terrain')
+ for(const [i,tile] of map.tiles.entries())check(terrain.includes(tile),'map.tiles['+i+']','Unknown terrain')
  const sites=objectives(map)
  check(sites.length>=1&&sites.length<=3,'map.tiles','Expected 1 to 3 scoring sites')
  check(sites.filter(i=>map.tiles[i]==='relay').length<=1,'map.tiles','At most one relay')
@@ -68,6 +68,7 @@ function validateMap(map:Pack['map']){
  const homes=new Set<number>()
  for(const seat of ['A','B']){
   const path='map.deployment.'+seat,zone=map.deployment[seat]
+  check(zone,path,'Missing deployment zone')
   list(zone,path,1,map.width)
   for(const [i,cell] of zone.entries()){
    int(cell,path+'['+i+']',0,size-1)
@@ -166,7 +167,7 @@ function validateDecks(m:Manifest,classic:boolean){
   check(pieces>=2&&units>=1,path,'Include at least two pieces and at least one mobile unit')
   for(const [i,entry] of deck.entries()){
    const c=m.cards[entry]
-   if(c.effect==='cargo')check(available.has(c.faction),path+'['+i+']','Cargo requires a unit of the same faction')
+   if(c?.effect==='cargo')check(available.has(c.faction),path+'['+i+']','Cargo requires a unit of the same faction')
   }
  }
  if(!classic)for(const key of Object.keys(m.factions)){
@@ -206,7 +207,8 @@ function checkKeys(raw:string){
   if(token==='{')objects.push(new Set())
   else if(token==='}')objects.pop()
   else if(token.endsWith(':')){
-   const key:string=JSON.parse(token.slice(0,-1))
+   const key:unknown=JSON.parse(token.slice(0,-1))
+   if(typeof key!=='string')throw Error('pack — Invalid key')
    const keys=objects.at(-1)!
    check(!keys.has(key),'JSON at '+match.index,'Duplicate key '+safeKey(key))
    keys.add(key)
@@ -219,7 +221,7 @@ export function parseManifest(raw:string):Manifest{
  check(raw.length<=MAX_MANIFEST_BYTES&&new TextEncoder().encode(raw).length<=MAX_MANIFEST_BYTES,
   'pack','File exceeds 256 KiB')
  let m:Manifest
- try{m=JSON.parse(raw)}catch{throw Error('pack — Invalid JSON')}
+ try{m=JSON.parse(raw) as Manifest}catch{throw Error('pack — Invalid JSON')}
  checkKeys(raw)
  validate(m,false)
  return m

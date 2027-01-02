@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { choose } from '../src/bot'
@@ -15,18 +16,18 @@ const control = skirmishPack(pack, options, 'full')
 function board() {
   const state = create(trial, setup(3, undefined, 'A'))
   state.round = 2
-  state.players.A.hand = []
-  state.players.B.hand = []
+  fixtureAt(state.players, 'A').hand = []
+  fixtureAt(state.players, 'B').hand = []
   return state
 }
 
 function unit(owner:string, card:string, cell:number): Piece {
-  return { owner, card, cell, id:owner+cell, hp:pack.cards[card].hp, ready:true }
+  return { owner, card, cell, id:owner+cell, hp:fixtureAt(pack.cards, card).hp, ready:true }
 }
 
 const order = (state:State) => choose(trial, observe(trial,state,state.decision))
 
-test('Tactical checks next-round threats after an exhausted attacker ends its side’s turn', () => {
+void test('Tactical checks next-round threats after an exhausted attacker ends its side’s turn', () => {
   const s = board()
   s.passes = 1
   s.active = s.decision = 'B'
@@ -41,15 +42,15 @@ test('Tactical checks next-round threats after an exhausted attacker ends its si
   assert.equal(choose(control,v).cell,4)
   assert.equal(choose(control,v,'standard',true).cell,11)
   assert.equal(order(s).cell,11)
-  s.pieces[0].disrupted = true
+  fixtureAt(s.pieces, 0).disrupted = true
   assert.equal(order(s).cell,4,'a disrupted unit cannot move and attack')
-  delete s.pieces[0].disrupted
+  delete fixtureAt(s.pieces, 0).disrupted
   s.round = trial.rules.rounds
-  s.pieces[1].hp = 1
+  fixtureAt(s.pieces, 1).hp = 1
   assert.equal(order(s).cell,4,'there is no future turn at the round cap')
 })
 
-test('Tactical projects the shared Guard before choosing a shooter, without consuming it', () => {
+void test('Tactical projects the shared Guard before choosing a shooter, without consuming it', () => {
   const s = board()
   s.pieces = [unit('A','R01',0),unit('A','R02',1),{ ...unit('B','S01',2), hp:2 }]
   const publicView = observe(trial,s,'A')
@@ -57,24 +58,24 @@ test('Tactical projects the shared Guard before choosing a shooter, without cons
   assert.equal(choose(trial,publicView,'standard',false).piece,'A0')
   assert.equal(choose(trial,publicView).piece,'A1','the two-damage attack cannot defeat the defender')
   assert.deepEqual(publicView,before)
-  s.players.B.hand = ['N02']
+  fixtureAt(s.players, 'B').hand = ['N02']
   const reaction = observe(trial,s,'A')
-  s.players.B.hand = ['S03']
-  s.players.B.pile.reverse()
+  fixtureAt(s.players, 'B').hand = ['S03']
+  fixtureAt(s.players, 'B').pile.reverse()
   assert.deepEqual(observe(trial,s,'A'),reaction)
   assert.deepEqual(order(s),choose(trial,reaction))
   s.autoGuardUsed = true
   assert.equal(order(s).piece,'A0','the two-damage attack is now lethal')
 })
 
-test('the defense bot values the actual remaining damage after the automatic reduction', () => {
+void test('the defense bot values the actual remaining damage after the automatic reduction', () => {
   const s = board()
   s.pieces = [
     { ...unit('A','R03',3), ready:false },
     { ...unit('B','S01',4), hp:2 },
   ]
   s.activation = { piece:'A3', ap:1, moved:1 }
-  s.players.B.hand = ['N02']
+  fixtureAt(s.players, 'B').hand = ['N02']
   const shot = order(s)
   assert.equal(shot.autoGuard,true)
   assert.equal(shot.damage,2)
@@ -88,7 +89,7 @@ test('the defense bot values the actual remaining damage after the automatic red
   assert.equal(result.active,'A')
 })
 
-test('the last side avoids defenses expiring before the enemy can attack', () => {
+void test('the last side avoids defenses expiring before the enemy can attack', () => {
   const s = board()
   s.passes = 1
   s.active = s.decision = 'B'
@@ -96,7 +97,7 @@ test('the last side avoids defenses expiring before the enemy can attack', () =>
     unit('A','R06',10),
     { ...unit('B','S01',24), ready:false, hp:2 },
   ]
-  s.players.B.hand = ['S08']
+  fixtureAt(s.players, 'B').hand = ['S08']
   assert.equal(choose(control,observe(control,s,'B')).card,'S08')
   assert.equal(order(s).kind,'pass','Lockdown will expire at the round boundary')
   s.pieces[0] = unit('A','R06',3)
@@ -104,7 +105,7 @@ test('the last side avoids defenses expiring before the enemy can attack', () =>
   assert.equal(order(s).kind,'finish','no use spending the last AP on Guard')
 })
 
-test('both trial packs finish with only legal orders and no private input to either bot', () => {
+void test('both trial packs finish with only legal orders and no private input to either bot', () => {
   for (const base of [pack,loadManifest(second)]) {
     for (const mode of ['vp','elimination'] as const) {
       const content = skirmishPack(base,{ ...victoryOptions(base),mode },'full',true)

@@ -1,9 +1,10 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import {test, type TestContext} from 'node:test'
 import {authority, type Service} from '../src/pilot/authority'
 import {Rooms, type RoomSnapshot} from '../src/connected/rooms'
 import {pack} from '../src/pack'
-import type {RoomState} from '../src/connected/wire'
+import {roomState} from '../src/connected/wire'
 
 const config:Service={url:'https://host.invalid',origin:'https://play.invalid',
   publicKey:'sb_publishable_test',secret:'sb_secret_test'}
@@ -24,8 +25,16 @@ function bearer(sub=A,claims:object={}) {
   return 'Bearer test.'+Buffer.from(JSON.stringify(data)).toString('base64url')+'.stub'
 }
 const identity=(id:string)=>({id,email_confirmed_at:'2025-01-01',is_anonymous:false})
-type Claims={p_user:string;p_session:string}
+interface Claims{p_user:string;p_session:string}
 type Write=Claims&{p_version:number;p_state:RoomSnapshot;p_new:boolean}
+function assertClaims(data:unknown):asserts data is Claims {
+ assert.ok(data && typeof data==='object' && 'p_user' in data && typeof data.p_user==='string'
+   && 'p_session' in data && typeof data.p_session==='string')
+}
+function assertWrite(data:Claims):asserts data is Write{
+ assert.ok('p_version' in data&&typeof data.p_version==='number'&&'p_new' in data&&typeof data.p_new==='boolean'&&'p_state' in data)
+ Rooms.restore(data.p_state,{now:()=>now})
+}
 function pilot(t:TestContext,service=config) {
   const edge=authority(service)
   const auth=new Map([A,B,C].map(id=>[bearer(id),identity(id)]))
@@ -35,7 +44,7 @@ function pilot(t:TestContext,service=config) {
     onCommit:undefined as undefined|((args:Write)=>Response|Promise<Response>),
     onAuth:undefined as undefined|((token:string)=>Response),
     opens:[] as Claims[],writes:[] as Write[],
-    calls:[] as {url:string;headers:Headers;redirect?:RequestRedirect}[],
+    calls:[] as {url:string;headers:Headers;redirect:RequestRedirect|undefined}[],
   }
   // Every outbound request, including failures, stays inside this test.
   t.mock.method(globalThis,'fetch',async (input:string,init:RequestInit)=>{
@@ -47,14 +56,17 @@ function pilot(t:TestContext,service=config) {
       const user=auth.get(token)
       return user?Response.json(user):Response.json({error:'invalid'},{status:401})
     }
-    const args=JSON.parse(String(init.body))
+    assert.ok(typeof init.body==='string')
+ const args:unknown=JSON.parse(init.body)
+ assertClaims(args)
     if(input===service.url+'/rest/v1/rpc/command_open'){
       store.opens.push(args)
       return store.onOpen?.(args)??Response.json({ok:true,version:store.version,state:store.state,
         admit:store.accepting,now_ms:now})
     }
     if(input===service.url+'/rest/v1/rpc/command_commit'){
-      store.writes.push(args)
+      assertWrite(args)
+ store.writes.push(args)
       if(store.onCommit)return store.onCommit(args)
       if(args.p_version!==store.version)return Response.json({ok:false,error:'conflict'})
       store.state=args.p_state
@@ -77,16 +89,18 @@ function pilot(t:TestContext,service=config) {
     const text=await response.text()
     for(const key of [service.secret,token,A,B,C,...Object.values(sessions),secondSession])assert.ok(!text.includes(key))
     assert.doesNotMatch(text,/"(?:sessions|reports|seed|pile|commands|setup|steps|check)":/)
-    return JSON.parse(text) as RoomState
+    const state:unknown=JSON.parse(text)
+ assert.ok(roomState(state))
+ return state
   }
   return {store,request,success}
 }
 
-test('pilot rejects foreign origins, oversized or malformed reads and stalled uploads before Auth',async t=>{
+void test('pilot rejects foreign origins, oversized or malformed reads and stalled uploads before Auth',async t=>{
   const {store,request}=pilot(t)
   assert.equal((await request(read,undefined,{headers:{origin:'https://other.invalid'}})).status,403)
-  assert.equal((await request(read,undefined,{method:'OPTIONS',body:undefined})).status,204)
-  assert.equal((await request(read,undefined,{method:'GET',body:undefined})).status,405)
+  assert.equal((await request(read,undefined,{method:'OPTIONS',body:null})).status,204)
+  assert.equal((await request(read,undefined,{method:'GET',body:null})).status,405)
   assert.equal((await request(read,undefined,{headers:{'content-type':'text/plain'}})).status,400)
   assert.equal((await request(read,undefined,{body:'{'})).status,400)
   assert.equal((await request(read,undefined,{body:new Uint8Array([255])})).status,400)
@@ -100,7 +114,7 @@ test('pilot rejects foreign origins, oversized or malformed reads and stalled up
   assert.equal(store.calls.length,0)
 })
 
-test('pilot requires Auth verification, consistent account and valid session claims before opening a room',async t=>{
+void test('pilot requires Auth verification, consistent account and valid session claims before opening a room',async t=>{
   const {store,request}=pilot(t)
   for(const token of ['','Basic 123','Bearer a.b','Bearer a.b.'+'x'.repeat(8192)])
     assert.equal((await request(read,token)).status,401)
@@ -124,7 +138,7 @@ test('pilot requires Auth verification, consistent account and valid session cla
   assert.equal(store.writes.length,0)
 })
 
-test('pilot reserves a second seat through closure, restores a different login of the same player and isolates others',async t=>{
+void test('pilot reserves a second seat through closure, restores a different login of the same player and isolates others',async t=>{
   const {store,request,success}=pilot(t)
   assert.equal((await request(create)).status,503)
   assert.equal(store.writes.length,0)
@@ -132,7 +146,7 @@ test('pilot reserves a second seat through closure, restores a different login o
   const waiting=await success(create)
   assert.equal(waiting.phase,'waiting')
   assert.equal(waiting.expires,now+300000)
-  assert.equal(store.writes[0].p_new,true)
+  assert.equal(fixtureAt(store.writes, 0).p_new,true)
   store.accepting=false
   const joined=await success({type:'join',pack:pack.id,invite:waiting.invite},bearer(B))
   assert.equal(joined.view?.self,'B')
@@ -146,7 +160,7 @@ test('pilot reserves a second seat through closure, restores a different login o
   assert.equal((await request({...read,since:state.stamp},alt)).status,204)
   assert.equal(store.writes.length,count)
   assert.equal((await success(read,bearer(C))).phase,'lobby')
-  const actor=state.view!.decision==='A'?state:joined
+  const actor=state.view.decision==='A'?state:joined
   const token=actor===state?alt:bearer(B)
   const cmd={type:'play',room:state.room,revision:0,action:actor.view!.legal.find(a=>a.kind==='pass')!.id}
   assert.equal((await request(cmd,bearer(C))).status,409)
@@ -167,7 +181,7 @@ test('pilot reserves a second seat through closure, restores a different login o
   }
 })
 
-test('pilot fails closed on a denied, exhausted or malformed gate and never echoes upstream errors',async t=>{
+void test('pilot fails closed on a denied, exhausted or malformed gate and never echoes upstream errors',async t=>{
   const {store,request}=pilot(t,{...config,secret:'legacy-placeholder'})
   for(const [error,status] of [['denied',403],['capacity',503],['rate',429],['unknown',503]] as const){
     store.onOpen=()=>Response.json({ok:false,error,detail:'sensitive'})
@@ -199,17 +213,17 @@ test('pilot fails closed on a denied, exhausted or malformed gate and never echo
   assert.equal(store.state,null)
 })
 
-test('pilot caps the projected view by encoded byte count before committing',async t=>{
+void test('pilot caps the projected view by encoded byte count before committing',async t=>{
   const {store,request}=pilot(t)
-  const normal=Rooms.prototype.read
-  t.mock.method(Rooms.prototype,'read',function(this:Rooms,token:string){
-    return {...normal.call(this,token),reason:'界'.repeat(12000)}
+  const readOnce=t.mock.method(Rooms.prototype,'read',function(this:Rooms,token:string){
+ readOnce.mock.restore()
+ return {...this.read(token),reason:'界'.repeat(12000)}
   })
   assert.equal((await request()).status,503)
   assert.equal(store.writes.length,0)
 })
 
-test('pilot retries a conflicted commit against the current position and honors lost acknowledgements',async t=>{
+void test('pilot retries a conflicted commit against the current position and honors lost acknowledgements',async t=>{
   const {store,request,success}=pilot(t)
   // Seed a legal authority checkpoint so the race always has two choices.
   const rooms=new Rooms({deal:()=>275,now:()=>now,slots:2,allowance:4})
@@ -230,18 +244,18 @@ test('pilot retries a conflicted commit against the current position and honors 
   }
   const stale=request(alternate)
   await started
-  store.onCommit=async body=>{
+  store.onCommit=body=>{
     // Durable write wins, then the caller loses the network response.
     store.state=body.p_state
     store.version++
-    throw Error('Connection lost')
+    return Promise.reject(Error('Connection lost'))
   }
   assert.equal((await request(cmd)).status,503)
   store.onCommit=undefined
   release()
   assert.equal((await stale).status,409)
   assert.equal((await success(cmd)).view?.revision,1)
-  assert.equal(store.state?.state.rooms[0].game?.commands.length,1)
+  assert.equal(fixtureAt(store.state?.state.rooms, 0).game?.commands.length,1)
   const before=store.opens.length
   store.onCommit=()=>Response.json({ok:false,error:'conflict'})
   assert.equal((await request()).status,409)

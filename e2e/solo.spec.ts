@@ -2,9 +2,15 @@ import {test,expect,type Page} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
-import {Match} from '../src/replay'
+import {Match,type Transcript} from '../src/replay'
+import {required} from '../src/required'
 import {pack} from '../src/pack'
 
+// Match.load verifies all commands, events and hashes against the engine.
+function recording(value:unknown):asserts value is Transcript {
+  if(!value||typeof value!=='object'||!('format' in value)||value.format!=='command.local/1'
+    ||!('steps' in value)||!Array.isArray(value.steps)) throw Error('Invalid recording')
+}
 const file=pathToFileURL(resolve('dist/Command.html')).href
 const dir='artifacts/solo'
 mkdirSync(dir,{recursive:true})
@@ -46,16 +52,16 @@ test('offline production file · tactical human controls against built-in AI thr
  for(let i=0;i<300;i++){
   await page.waitForFunction(n=>{
    const node=document.getElementById('game')!
-   return +node.dataset.revision!>n&&node.dataset.phase!=='bot'
+   return +node.dataset['revision']!>n&&node.dataset['phase']!=='bot'
   },prior,{timeout:15000})
   const s=await page.evaluate(()=>{
    const game=document.getElementById('game')!.dataset
-   return {revision:game.revision,phase:game.phase,round:game.round,
-    current:Number(document.querySelector<HTMLElement>('.tile.active[data-owner=A]')?.dataset.cell),
-    ready:[...document.querySelectorAll<HTMLElement>('.tile[data-owner=A][data-ready=true], .tile[data-owner=A]:has(.ready)')].map(e=>Number(e.dataset.cell)),
-    orders:[...document.querySelectorAll<HTMLElement>('#orders [data-kind]')].map(e=>e.dataset.kind),
+   return {revision:game['revision'],phase:game['phase'],round:game['round'],
+    current:Number(document.querySelector<HTMLElement>('.tile.active[data-owner=A]')?.dataset['cell']),
+    ready:[...document.querySelectorAll<HTMLElement>('.tile[data-owner=A][data-ready=true], .tile[data-owner=A]:has(.ready)')].map(e=>Number(e.dataset['cell'])),
+    orders:[...document.querySelectorAll<HTMLElement>('#orders [data-kind]')].map(e=>e.dataset['kind']),
     cards:[...document.querySelectorAll<HTMLButtonElement>('[data-hand]')].map(e=>e.getAttribute('aria-label')!),
-    options:[...document.querySelectorAll<HTMLElement>('[data-cell]')].filter(e=>e.dataset.legal).map(e=>({n:Number(e.dataset.cell),kind:e.dataset.legal}))}
+    options:[...document.querySelectorAll<HTMLElement>('[data-cell]')].filter(e=>e.dataset['legal']).map(e=>({n:Number(e.dataset['cell']),kind:e.dataset['legal']}))}
   })
   prior=Number(s.revision)
   if(s.phase==='finished')break
@@ -71,7 +77,7 @@ test('offline production file · tactical human controls against built-in AI thr
    if(deploy!==-1){
     const card=page.locator('[data-hand="'+deploy+'"]')
     if(await card.getAttribute('aria-pressed')!=='true')await card.click()
-    const targets=await page.locator('[data-legal=deploy]').evaluateAll(els=>els.map(e=>Number((e as HTMLElement).dataset.cell)))
+    const targets=await page.locator('[data-legal=deploy]').evaluateAll(els=>els.map(e=>Number((e as HTMLElement).dataset['cell'])))
     if(targets.length){
      const n=[0,6,3,2,4,1,5].find(n=>targets.includes(n))!
      await tap(page,n);deploys++;continue
@@ -117,24 +123,26 @@ test('offline production file · tactical human controls against built-in AI thr
  const download=page.waitForEvent('download')
  await page.click('#veil [data-do=export]')
  await (await download).saveAs(dir+'/match.private.json')
- const tape=JSON.parse(readFileSync(dir+'/match.private.json','utf8'))
+ const tape:unknown=JSON.parse(readFileSync(dir+'/match.private.json','utf8'))
+ recording(tape)
  const game=Match.load(pack,tape)
  expect(game.result).toBeTruthy()
  expect(firstOrders.length).toBeGreaterThan(0)
  for(const {revision,cell,kind} of firstOrders){
-  const [activation,order]=tape.steps.slice(revision,revision+2)
+  const activation=required(tape.steps[revision],'activation step')
+  const order=required(tape.steps[revision+1],'order step')
   expect([activation.command.seat,order.command.seat]).toEqual(['A','A'])
   expect(activation.events[0]).toMatchObject({kind:'activate',cell})
-  expect(order.events[0].kind).toBe(kind)
+  expect(order.events[0]?.kind).toBe(kind)
  }
  for(const {revision,target} of attacks){
-  const step=tape.steps[revision]
+  const step=required(tape.steps[revision], 'attack step')
   expect(step.command.seat).toBe('A')
   expect(step.events[0]).toMatchObject({kind:'attack',cell:target})
  }
  expect(hits).toBeGreaterThan(0);expect(moves).toBeGreaterThan(0);expect(deploys).toBeGreaterThan(1)
  const v=game.view()
- const receipt={seed:game.seed,seats:tape.setup.seats,outcome:game.result,score:[v.players.A.vp,v.players.B.vp],rounds:v.round,decisions:game.length,deploys,moves,hits,hash:game.snapshot().hash,errors}
+ const receipt={seed:game.seed,seats:tape.setup.seats,outcome:game.result,score:[required(v.players['A'],'player A').vp,required(v.players['B'],'player B').vp],rounds:v.round,decisions:game.length,deploys,moves,hits,hash:game.snapshot().hash,errors}
  console.log(receipt)
  writeFileSync(dir+'/result.json',JSON.stringify(receipt,null,2))
  await page.click('[data-do=replay]');await page.click('[data-do=step]')

@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-700.css'
 import '@fontsource/barlow-condensed/latin-600.css'
@@ -41,7 +43,7 @@ import { Mixer } from './audio'
 import { cuesFor } from './cues'
 import { choose } from './bot'
 import { table } from './table'
-import type { Action, Observation, Seat, Pack } from './types'
+import type { Action, Observation, Pack } from './types'
 
 const hideOrderTip=orderTips()
 let pack=standardPack
@@ -49,7 +51,7 @@ const autosave=new Autosave()
 const panel=$('panel') as HTMLDialogElement
 let viewPack:Pack|undefined, map:ReturnType<typeof table>
 function shuffleSeed(previous?:number){
- const n=crypto.getRandomValues(new Uint32Array(1))[0]
+ const n=required(crypto.getRandomValues(new Uint32Array(1))[0],'random seed')
  return n===previous?(n+1)>>>0:n
 }
 const requestedSeed=new URLSearchParams(location.search).get('seed')
@@ -69,13 +71,13 @@ const canPlay=()=>live()&&!hidden&&modes[game.decision]==='human'
 const hotseat=()=>Object.values(modes).every(m=>m==='human')
 const piece=(id?:string)=>v.pieces.find(p=>p.id===id)
 const here=(n:number|null)=>v.pieces.find(p=>p.cell===n)
-const title=(seat:string)=>esc(names[v.players[seat].deck])
+const title=(seat:string)=>esc(names[required(v.players[seat],'player').deck])
 const roundName=()=>game.branch?'Unranked branch':missionName(pack)?'Broken Orbit':skirmishMission(pack)?'Unranked skirmish':pack.id.startsWith('custom.')?'Workshop · Unranked':hotseat()?'Local hotseat':Object.values(modes).every(m=>m!=='human')?'AI exhibition':'Skirmish'
 const actionBtn=(a:Action,label=a.label,style='',key='')=>
  orderButton(a,v.pieces,label,style,key,false,a.kind==='pass'&&v.passes>0&&pack.rules.turns!=='full',
   !!v.pieces.find(p=>p.id===v.activation?.piece)?.facing)
 const button=(key:string,label:string,style='')=>`<button class="${style}" data-do="${key}">${label}</button>`
-const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']}
+const bindings={left:['left','Rotate left'],right:['right','Rotate right'],in:['zoom','Zoom in'],out:['minus','Zoom out'],top:['top','Overhead view'],reset:['reset','Reset view']} as const
 function useBoard(content:Pack){
  if(viewPack===content)return
  const mission=missionName(content)??skirmishMission(content)
@@ -86,7 +88,7 @@ function useBoard(content:Pack){
   $('camera').innerHTML=map.has3d?Object.entries(bindings).map(([k,[s,l]])=>tool('cam-'+k,s,l)).join(''):'<small>2D overhead</small>'
  }
  viewPack=content
- $('game').dataset.pack=content.id
+ $('game').dataset['pack']=content.id
  const name=content.presentation?.title??foundations.title
  document.querySelector('.identity small')!.textContent=name
  document.title=name+' · Command'
@@ -98,12 +100,12 @@ function soundUI(){
   b.title=(on?'Mute':'Enable sound')+' · Music and effects in Game menu'
   b.setAttribute('aria-pressed',String(on))
   b.setAttribute('aria-label',label)
-  b.innerHTML=icon(on?'sound':'mute')+(b.dataset.do==='sound'?'<span>'+label+'</span>':'')
+  b.innerHTML=icon(on?'sound':'mute')+(b.dataset['do']==='sound'?'<span>'+label+'</span>':'')
  }
  const name=document.getElementById('track-title')
  if(name&&name.textContent!==mixer.status)name.textContent=mixer.status
  for(const output of document.querySelectorAll<HTMLOutputElement>('[data-volume]'))
-  output.value=mixer.prefs[output.dataset.volume as 'music'|'effects']+'%'
+  output.value=mixer.prefs[output.dataset['volume'] as 'music'|'effects']+'%'
 }
 function mixerPanel(){
  const sliders=(['music','effects'] as const).map(key=>
@@ -191,7 +193,7 @@ function schedule(){
    if(panel.open||hidden||!live())return
    const bot=game.view(),mode=modes[bot.self]
    if(mode!=='human')play(choose(pack,bot,mode))
-  },modes.A!=='human'&&modes.B!=='human'?520:670)
+  },modes['A']!=='human'&&modes['B']!=='human'?520:670)
  }
 }
 document.addEventListener('visibilitychange',schedule)
@@ -279,7 +281,7 @@ function cycle(direction:number){
  if(!ready.length||!canPlay())return
  mixer.cue(['select'])
  const i=ready.findIndex(a=>a.cell===tile)
- tile=ready[(i+direction+ready.length)%ready.length].cell!
+ tile=required(ready[(i+direction+ready.length)%ready.length],'next unit').cell??null
  draw()
 }
 function pick(cell:number){
@@ -307,7 +309,7 @@ function pick(cell:number){
   draw();return
  }
  if(matches.length&&canPlay()){
-  if(matches.length===1){play(matches[0]);return}
+  if(matches.length===1){play(required(matches[0],'matching action'));return}
   dialog('Orders for '+pos(cell),`<section class="choices">${matches.map(a=>actionBtn(a)).join('')}</section>`);return
  }
  if(selected!==null||cardIndex!==null)returnToUnit()
@@ -320,13 +322,13 @@ function selectCard(i:number){
 function targetOrder(a:Action){
  const victim=piece(a.secondary)
  const label=a.kind==='attack'?'Attack · '+a.damage+' damage':a.label
- return actionBtn(a,label+(victim?' + 1 to '+pack.cards[victim.card].name+' '+pos(victim.cell):''),'primary')
+ return actionBtn(a,label+(victim?' + 1 to '+cardById(pack.cards,victim.card).name+' '+pos(victim.cell):''),'primary')
 }
 function targetChoices(actions:Action[]){
  dialog('Choose a target',`<section class="choices">${actions.map(a=>a.secondary?targetOrder(a):actionBtn(a,a.label+' '+pos(a.cell!))).join('')}</section>`)
 }
 function seatHUD(id:string){
- const p=v.players[id],idx=practice?(id==='A'?'You':'Drill'):modes[id]==='human'?(hotseat()?'Player '+id:'You'):aiLabel(modes[id],pack,v,id)
+ const p=required(v.players[id],'player'), mode=required(modes[id],'player mode'),idx=practice?(id==='A'?'You':'Drill'):mode==='human'?(hotseat()?'Player '+id:'You'):aiLabel(mode,pack,v,id)
  return `<div class="commander ${id} ${v.decision===id?'turn':''}">
   <div class="crest">${mark(p.deck)}</div>
   <div class="identityLine"><b>${title(id)}</b><small>${idx} · ${p.cp} CP · ${p.handCount} cards</small></div>
@@ -368,16 +370,16 @@ function draw(implicit=false){
  hideOrderTip()
  if(practice)drillView(practice)
  else{
-  delete $('game').dataset.lesson
+  delete $('game').dataset['lesson']
   v=plan?.view()??game.at(replay??game.length,hidden||game.result?'spectator':perspective)
  }
  const viewing=replay!==null
- $('game').dataset.planning=String(!!plan)
- $('game').dataset.revision=String(plan?game.length:v.revision)
- $('game').dataset.round=String(v.round)
- $('game').dataset.balance=String(!!shown.rules.balance)
+ $('game').dataset['planning']=String(!!plan)
+ $('game').dataset['revision']=String(plan?game.length:v.revision)
+ $('game').dataset['round']=String(v.round)
+ $('game').dataset['balance']=String(!!shown.rules.balance)
  const badge=!shown.rules.balance?'Round':!shown.rules.elimination?'Trial':(v.autoGuardUsed?'Spent ':'Guard ')+secondSeat(v.first)
- $('game').dataset.seat=v.decision
+ $('game').dataset['seat']=v.decision
  const winLabel=shown.rules.elimination?'Elimination':shown.rules.goal+' VP'
  $('hud').innerHTML=seatHUD('A')+`<button class="round" data-do="victory" title="Victory rules · ${winLabel}${shown.rules.balance?' · Balance trial':''}" aria-label="${shown.rules.balance?'Balance trial · '+(shown.rules.elimination?badge+' · ':''):''}Round ${v.round} of ${shown.rules.rounds} · ${winLabel} · Victory rules">
   <small>${badge}</small><b>${pad(v.round)}<span> / ${pad(shown.rules.rounds)}</span></b><small class="victory-label">${winLabel}</small></button>`+seatHUD('B')
@@ -389,11 +391,12 @@ function draw(implicit=false){
   turnFlow(v,{modes,hidden,practice:true,replay:viewing})
   return
  }
- const my=viewing?v.players[v.decision]:v.players[v.self]??v.players[v.decision],active=canPlay()
+ const my=required(viewing?v.players[v.decision]:v.players[v.self]??v.players[v.decision],'decision seat'),active=canPlay()
  const legal=active?v.legal:[]
  ready=legal.filter(a=>a.kind==='activate')
- if(ready.length&&!ready.some(a=>a.cell===tile))tile=ready[0].cell!
- const chosen=cardIndex!==null&&!legal.some(a=>a.kind==='face')?pack.cards[v.hand[cardIndex]]:undefined
+ if(ready[0]&&!ready.some(a=>a.cell===tile))tile=ready[0].cell??null
+ const handId=cardIndex!==null?v.hand[cardIndex]:undefined
+ const chosen=handId&&!legal.some(a=>a.kind==='face')?pack.cards[handId]:undefined
  start=chosen?undefined:ready.find(a=>a.cell===tile)
  preview=start?(plan?plan.preview(start):game.previewUnit(start)):undefined
  const actor=piece(v.pending?.target??v.activation?.piece)??piece(start?.piece)
@@ -411,7 +414,7 @@ function draw(implicit=false){
   last:!plan&&v.revision?game.events(v.revision,v.revision-1):[],game,planned:plan?.size})
  const orders=preview?.legal??legal
  const allTargets=orders.filter(a=>a.cell!==undefined&&(
-   chosen&&(a.kind==='deploy'||a.kind==='tactic')&&a.card===chosen.id||
+   !!chosen&&(a.kind==='deploy'||a.kind==='tactic')&&a.card===chosen.id||
    unit&&!v.pending&&!chosen&&['attack','move','ability'].includes(a.kind)&&a.cell!==actor?.cell))
  // Hide movement from a different piece while a target is selected.
  const targets=other?allTargets.filter(a=>here(a.cell!)!==undefined):allTargets
@@ -421,8 +424,8 @@ function draw(implicit=false){
  const log=game.events(replay??game.length)
  const msg=log.at(-1)?.text
  let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
- $('game').dataset.turns=pack.rules.turns??'classic'
- $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
+ $('game').dataset['turns']=pack.rules.turns??'classic'
+ $('game').dataset['phase']=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
  $('left').innerHTML=`<div class="kicker"><i></i>${pack.rules.turns?esc(turnNames[pack.rules.turns]):roundName()}${pack.rules.balance?' · Trial':''}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
@@ -441,7 +444,7 @@ function draw(implicit=false){
  <small>${icon('deck')} ${my.pileCount} in deck &nbsp; · &nbsp; ${my.discard.length} spent</small>`
  const hand=$('hand'),scroll=hand.scrollLeft
  hand.innerHTML=v.hand.map((id,i)=>{
-  const c=pack.cards[id]
+  const c=cardById(pack.cards,id)
   const status=v.followUp?'In hand':active&&v.activation&&!v.pending?'In hand':c.effect==='cover'?'Reaction':c.cost>my.cp?'Need CP':!legal.some(a=>a.card===id)&&active&&!v.activation?'No target':c.type
   return `<button data-hand="${i}" data-playable="${playable.has(id)}" aria-label="${esc(c.name)} · ${c.cost} CP · ${status}" aria-pressed="${cardIndex===i}" class="handcard ${factionClass(c.faction)} ${c.cost>my.cp?'costly':''}" style="--offset:${i-(v.hand.length-1)/2}">
    <img src="${faceArt(c)}" alt=""><em class="price">${c.cost}</em><div class="cardtitle"><small>${mark(c.faction)}${status}</small><b>${esc(c.name)}</b></div></button>`
@@ -465,7 +468,7 @@ function draw(implicit=false){
    if(aimed.length){
     const splash=aimed.filter(a=>a.secondary)
     buttons=aimed.filter(a=>!a.secondary).map(targetOrder).join('')
-    if(splash.length)buttons+=(splash.length===1?targetOrder(splash[0]):actionBtn(splash[0],'Choose splash','primary','splash'))
+    if(splash[0])buttons+=(splash.length===1?targetOrder(splash[0]):actionBtn(splash[0],'Choose splash','primary','splash'))
     prompt=chosen?'Play '+chosen.name+' · '+chosen.cost+' CP':'From '+pos(actor!.cell)+' · '+unit!.ap+' AP left'
     const attack=aimed.find(a=>a.kind==='attack')
     if(attack)prompt=forecastPrompt(pack,v,attack)
@@ -484,7 +487,7 @@ function draw(implicit=false){
    heading='Card in hand'
   }
  }else if(active&&v.pending){
-  prompt=pack.cards[piece(v.pending.attacker)!.card].name+' → '+card!.name+' · '+v.pending.damage+' damage'
+  prompt=cardById(pack.cards,required(piece(v.pending.attacker),'attacker').card).name+' → '+card!.name+' · '+v.pending.damage+' damage'
   // Two adjacent passive protectors consume the same seat reaction and carry
   // no per-source cost. Present one equivalent choice, keeping the recorded ID.
   const choices=legal.filter((a,i,all)=>a.kind!=='react'||!!a.card||all.findIndex(b=>b.kind==='react'&&!b.card&&b.label===a.label&&b.damage===a.damage)===i)
@@ -496,7 +499,7 @@ function draw(implicit=false){
   if(v.pending.autoGuard)prompt='Auto Guard −1 · '+prompt
   buttons=choices.map(a=>{
    const useful=canReduce?a.kind==='react'&&a.damage!==undefined&&a.damage<incoming:a.kind==='decline'
-   const cost=a.card?' · '+pack.cards[a.card].cost+' CP':''
+   const cost=a.card?' · '+cardById(pack.cards,a.card).cost+' CP':''
    return actionBtn(a,a.label+cost+' · '+a.damage+' DMG',useful?'primary':'')
   }).join('')
  }else if(active){
@@ -506,7 +509,7 @@ function draw(implicit=false){
    const attack=targets.some(a=>a.kind==='attack')
    const ability=targets.find(a=>a.kind==='ability')
    const support=targets.filter(a=>a.kind==='ability'&&here(a.cell!)?.owner===v.self)
-   const aid=support.length?support[0].label+(support.length===1?' '+pos(support[0].cell!):''):''
+   const aid=support[0]?support[0].label+(support.length===1?' '+pos(support[0].cell!):''):''
    const assist=aid?'Use '+aid:ability?.label.startsWith('Create ')?'Build on ★ · 1 CP':'Mark ★ targets'
    const mark=attack&&ability?.label==='Mark'
    const choices=[move&&'Move to › tiles',attack&&(mark?'Attack or mark':'Attack ◎ targets'),ability&&!mark&&assist]
@@ -518,7 +521,7 @@ function draw(implicit=false){
    const canBrace=specialist&&unit.ap>=2&&!unit.attacked
    const actions=orders.filter(a=>a.kind==='guard'||(a.kind==='finish'&&!start)||
     (a.kind==='ability'&&a.cell===focus&&(!specialist||canBrace)))
-   if(aid)buttons=support.length===1?actionBtn(support[0],aid):actionBtn(support[0],aid+'…','','support')
+   if(aid&&support[0])buttons=support.length===1?actionBtn(support[0],aid):actionBtn(support[0],aid+'…','','support')
    if(!targets.length){
     prompt=actions.map(a=>a.kind==='guard'?'Guard to block 1 damage':a.kind==='finish'?(actions.length>1?'finish early':'Finish this unit’s turn'):a.label).join(' or ')
     if(!prompt)prompt='No orders here · Switch units or '+(plan?'review plan':passLabel.toLowerCase())
@@ -564,11 +567,11 @@ function draw(implicit=false){
  if(faces.length){
   heading='Face · Free'
   caption='Turn unit'
-  unitLabel=pack.cards[actor!.card].name
+  unitLabel=cardById(pack.cards,required(actor,'unit').card).name
   prompt='Front −1 · Sides +1 · Rear +2'
-  buttons=faces.map(a=>actionBtn(a,a.facing!,a.facing===actor?.facing?'primary':'')).join('')
+  buttons=faces.map(a=>actionBtn(a,a.facing,a.facing===actor?.facing?'primary':'')).join('')
  }
- const back=!!(other||chosen)&&(!!unit||!!ready.length||!!v.pending)
+ const back=!!(other??chosen)&&(!!unit||!!ready.length||!!v.pending)
  if(active&&(back||ready.length>1)){
   const label=back?(v.pending?'Back to defense':'Back to unit'):'Next unit'
   cycleButton=`<button data-do="next-unit" title="${label} (N) · Previous (Q)" aria-label="${label}" aria-keyshortcuts="N E"><b>${label}</b>${icon(back?'left':'next')}</button>`
@@ -580,8 +583,8 @@ function draw(implicit=false){
  ticker.classList.toggle('steering',!!(unitLabel||cycleButton||details))
  ticker.innerHTML=`<small class="${v.decision}">${caption}${ap}</small><div>${unitLabel?'<b>'+esc(unitLabel)+'</b>':''}<span>${esc(prompt)}</span></div>${details}${cycleButton}`
  const orderMarkup=`<small>${heading}</small><div>${buttons}</div>`
- if(!viewing||$('orders').dataset.markup!==orderMarkup)$('orders').innerHTML=orderMarkup
- $('orders').dataset.markup=orderMarkup
+ if(!viewing||$('orders').dataset['markup']!==orderMarkup)$('orders').innerHTML=orderMarkup
+ $('orders').dataset['markup']=orderMarkup
  if(active&&!plan)mountAdvisor(pack,v)
  if(active){
   const label=intelLabel(v,aimed)
@@ -593,7 +596,7 @@ function draw(implicit=false){
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
  game.result&&!viewing?`<div class="finish"><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
   `<p class="result-forces">Elimination · ${['A','B'].map(id=>{const army=forces(v,id);return id+' · '+army.count+' in play · '+army.hp+' HP'}).join(' / ')}</p>`:
-  `<h2>${v.players.A.vp} – ${v.players.B.vp}</h2><p>Target ${pack.rules.goal} VP · Round cap ${pack.rules.rounds}</p>`}
+  `<h2>${required(v.players['A'],'seat A').vp} – ${required(v.players['B'],'seat B').vp}</h2><p>Target ${pack.rules.goal} VP · Round cap ${pack.rules.rounds}</p>`}
  ${skirmishMission(pack)?'<p>Unranked skirmish · Campaign unchanged</p>':''}
  ${button('debrief',icon('history')+' Match debrief','primary')}
  ${pack.rules.balance?button('pair',icon('reset')+' Swap sides'):''}
@@ -700,7 +703,7 @@ function reviewDuel(source:Match,back?:()=>void,parent?:Match){
  const here=source===game
  const controllers:Modes=here?modes:{A:'human',B:'standard'}
  let position:{seat:'A'|'B',cursor:number|null}={
-  seat:controllers.A!=='human'&&controllers.B==='human'?'B':'A',cursor:here?replay:null
+  seat:controllers['A']!=='human'&&controllers['B']==='human'?'B':'A',cursor:here?replay:null
  }
  const again=()=>showDebrief(source,{
   ...position,back,select(seat,cursor){position={seat,cursor}},
@@ -724,7 +727,7 @@ function forkDialog(source=game,at=replay!,back?:()=>void){
     ${back?'<button data-do="resume-review">Back to debrief</button>':''}<p role="alert"></p></section>`)
  const roles=$('branch-roles')
  roles.onclick=e=>{
-  const key=(e.target as Element).closest('button')?.dataset.do
+  const key=(e.target as Element).closest('button')?.dataset['do']
   if(!key)return
   e.stopPropagation()
   if(key==='resume-review'){back?.();return}
@@ -805,7 +808,7 @@ function menu(){
  <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('shelf',icon('save')+' Save shelf')}</div>
  <div class="menurow pack-picker"><b>Content pack</b>${select('pack',labels,initial)}</div>
  <p id="pack-info"></p>
- ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
+ ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{},s.deck)}${select('seat'+s.id,players,required(modes[s.id],'controller'))}</div>`).join('')}
  <div class="menurow"><label>Seed <input id="seed" name="seed" type="number" min="0" max="4294967295" placeholder="Random" title="Leave blank for a fresh shuffle"></label>${button('random','Shuffle')}
  ${select('initiative',{A:'A first',B:'B first'},settings.first)}</div>
  <p>Leave the seed blank to shuffle each game. ${hotseat()&&live()?'':'Current seed '+settings.seed+'.'}</p>
@@ -822,7 +825,7 @@ function menu(){
  <footer class="save-tools">${web}${autosave.recovery()?button('recover','Save earlier recording'):''}${autosave.saved&&autosave.problem!=='changed'?button('clear-save','Clear local save'):''}</footer>`)
  soundUI()
  for(const control of panel.querySelectorAll<HTMLInputElement>('[data-audio]')){
-  const channel=control.dataset.audio as 'music'|'effects'
+  const channel=control.dataset['audio'] as 'music'|'effects'
   control.oninput=()=>mixer.volume(channel,control.valueAsNumber)
   control.onchange=()=>{if(channel==='effects')mixer.cue(['select'])}
  }
@@ -837,7 +840,7 @@ function menu(){
   settings.seats.forEach((seat,i)=>{
    const control=f.querySelector<HTMLSelectElement>('[name=deck'+seat.id+']')!
    control.replaceChildren(...ids.map(k=>new Option(meta.factions[k],k)))
-   control.value=picker.value===initial&&ids.includes(seat.deck)?seat.deck:ids[i]
+   control.value=picker.value===initial&&ids.includes(seat.deck)?seat.deck:required(ids[i],'deck')
   })
  }
  const selectTrial=()=>{
@@ -882,7 +885,8 @@ function menu(){
   const base=packs.get(picker.value)!
   const armored=d.get('armor')==='facing'?directionalPack(base):base
   const content=base.id.startsWith('custom.')?armored:skirmishPack(armored,readVictory(f),readTurns(f),readTrial(f))
-  const match=new Match(content,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[String(d.get('deckA')),String(d.get('deckB'))],String(d.get('initiative'))))
+  const field=(name:string)=>{const value=d.get(name);if(typeof value!=='string')throw Error('Missing '+name);return value}
+   const match=new Match(content,setup(d.get('seed')===''?shuffleSeed(game.seed):Number(d.get('seed')),[field('deckA'),field('deckB')],field('initiative')))
   confirmChange('Start new match',()=>restart(match,settingsFor(d)))
  }
  $('open').onchange=async e=>{
@@ -890,7 +894,7 @@ function menu(){
   if(!file)return
   try{
    if(file.size>2_000_000)throw Error('Recording exceeds 2 MB')
-   const tape=JSON.parse(await file.text())
+   const tape=JSON.parse(await file.text()) as Parameters<typeof openRecording>[0]
    const m=openRecording(tape)
    if(!f.isConnected)return
    const controllers=settingsFor(new FormData(f))
@@ -906,12 +910,12 @@ document.addEventListener('click',e=>{
  if(!el)return
  const {do:key,hand,card,piece:id,action}=el.dataset
  if(hidden&&key!=='reveal'&&key!=='close')return
- if(plan&&el.dataset.trim!==undefined){
-  plan.trim(Number(el.dataset.trim));restoreBoard();return
+ if(plan&&el.dataset['trim']!==undefined){
+  plan.trim(Number(el.dataset['trim']));restoreBoard();return
  }
  if(plan&&['menu','lessons','shelf','log','manual'].includes(key??'')){reviewPlan(plan);return}
- if(el.dataset.lessonId){beginPractice(new Practice(el.dataset.lessonId));return}
- if(el.dataset.drillAction){practiceOrder(el.dataset.drillAction);return}
+ if(el.dataset['lessonId']){beginPractice(new Practice(el.dataset['lessonId']));return}
+ if(el.dataset['drillAction']){practiceOrder(el.dataset['drillAction']);return}
  if(key==='example'){
   const [source,alternate]=examplePair()
   showComparison(source,alternate,()=>beginPractice(new Practice('hold')),n=>{
@@ -1006,7 +1010,7 @@ document.addEventListener('click',e=>{
   case 'inspect':{
    const p=here(selected)??(cardIndex===null?piece(v.pending?.target??v.activation?.piece??start?.piece):undefined)
    if(p)inspect(p.card,p,p.id===v.activation?.piece)
-   else if(cardIndex!==null)inspect(v.hand[cardIndex])
+   else if(cardIndex!==null){const id=v.hand[cardIndex];if(id)inspect(id)}
    break
   }
   case 'close':close();break

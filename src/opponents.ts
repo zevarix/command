@@ -1,3 +1,4 @@
+import {required} from './required'
 import type {Observation, Pack, Seat} from './types'
 
 export const opponentNames = {
@@ -29,7 +30,7 @@ export const playStyle: Record<Difficulty, string> = {
 export function adaptiveStep(pack:Pack, v:Observation, seat:Seat) {
   if(v.round===1)return {level:'easy',why:'Opening round'} as const
   const rival=Object.values(v.players).find(p=>p.id!==seat)!
-  let lead=v.players[seat].vp-rival.vp, metric='VP'
+  let lead=required(v.players[seat],'player').vp-rival.vp, metric='VP'
   if(pack.rules.elimination) {
     const compare=(value:(hp:number)=>number) => v.pieces.reduce((n,p)=>
       n + (p.owner===seat ? 1 : -1)*value(p.hp),0)

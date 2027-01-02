@@ -1,10 +1,11 @@
+import { withoutWebGL2, readSave } from './browser'
 import { test,expect,type Page } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { beginMission } from '../src/campaign'
 import { choose } from '../src/bot'
 
-const slot = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('command.stargazer.autosave')!).position.tape)
+const slot=async(page:Page)=>(await readSave(page)).position.tape
 const archive = (page: Page) => page.evaluate(() => Object.keys(localStorage)
   .filter(key => key.startsWith('command.stargazer.orbit.v1.')).map(key => localStorage.getItem(key)))
 const reveal = (page: Page) => page.locator('[data-do=reveal]').click()
@@ -13,12 +14,7 @@ const fits = async (page: Page) => expect(await page.locator('#panel').evaluate(
 
 test.beforeEach(async ({page}) => {
   await page.context().setOffline(true)
-  await page.addInitScript(()=>{
-    const get = HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {value:function(id:string,...args:unknown[]) {
-      return id === 'webgl2' ? null : Reflect.apply(get,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
   await page.click('[data-do=menu]')
 })

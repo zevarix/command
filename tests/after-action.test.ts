@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {afterAction} from '../src/after-action'
@@ -20,7 +21,7 @@ function spectator(game:Match):Match{
       target.events(end,start).map(({kind,cell})=>({kind,cell,text:'REDACTED'}))
     if(field==='at')return (n:number,seat:string)=>{
       assert.equal(seat,'spectator')
-      return new Proxy(target.at(n,seat),{get(v,key){
+      return new Proxy(target.at(n,seat),{get(v,key):unknown{
         assert.ok(key!=='legal'&&key!=='hand')
         return Reflect.get(v,key)
       }})
@@ -54,14 +55,14 @@ function check(game:Match,seat:'A'|'B'){
     const v=game.at(note.revision)
     assert.equal(v.self,seat)
     assert.equal(v.round,note.round)
-    assert.equal(game.events(note.revision+1,note.revision)[0].kind,'pass')
+    assert.equal(fixtureAt(game.events(note.revision+1,note.revision), 0).kind,'pass')
     assert.equal(note.cp,note.kept+note.excess)
   }
   assert.deepEqual(game.exportPrivate(),original)
   return report
 }
 
-test('Preview recordings show genuine attacks, banked CP, and a separate final budget',()=>{
+void test('Preview recordings show genuine attacks, banked CP, and a separate final budget',()=>{
   const game=Match.load(pack,recording as Transcript)
   const a=check(game,'A')
   assert.ok(a.alternatives.some(x=>x.kind==='attack'&&x.move!==undefined))
@@ -70,7 +71,7 @@ test('Preview recordings show genuine attacks, banked CP, and a separate final b
   assert.ok(check(game,'B').alternatives.some(x=>x.kind==='attack'))
 })
 
-test('The public report finds a missed scoring route and follows the branch that takes it',()=>{
+void test('The public report finds a missed scoring route and follows the branch that takes it',()=>{
   const rules=skirmishPack(pack,{...victoryOptions(pack),rounds:3},'full')
   const game=new Match(rules,setup(3))
   const passToEnd=(m:Match)=>{
@@ -95,7 +96,7 @@ test('The public report finds a missed scoring route and follows the branch that
   assert.ok(!check(alt,'A').alternatives.some(t=>t.kind==='site'&&t.revision===3))
 })
 
-test('Both seats can take the actual lines in completed directional and trial games on both boards',()=>{
+void test('Both seats can take the actual lines in completed directional and trial games on both boards',()=>{
   for(const base of [pack,loadManifest(second)]){
     const options=victoryOptions(base)
     for(const rules of [directionalPack(base),skirmishPack(base,options,'full',true),

@@ -1,3 +1,5 @@
+import { cardById } from './cards'
+import { required } from '../required'
 import type {Observation, Outcome, Pack, Piece, Seat, State} from '../types'
 import {Choices} from './choices'
 
@@ -5,7 +7,7 @@ import {Choices} from './choices'
 // establish a foothold, and all generated tokens require an existing piece.
 export function hasDeployed(pack:Pack, view:Observation|State, seat:Seat):boolean {
   return view.pieces.some(p => p.owner === seat) ||
-    view.players[seat].discard.some(id => pack.cards[id].type !== 'tactic')
+    required(view.players[seat], 'deployed player').discard.some(id => cardById(pack.cards, id).type !== 'tactic')
 }
 
 export function hitPoints(army:Piece[]) {
@@ -14,15 +16,16 @@ export function hitPoints(army:Piece[]) {
 
 export function eliminationResult(pack:Pack, state:State):Outcome|undefined {
   const [a,b] = Object.keys(state.players)
+  if (a === undefined || b === undefined) throw Error('Missing players')
   const left = state.pieces.filter(p => p.owner === a)
   const right = state.pieces.filter(p => p.owner === b)
   if ((left.length === 0) !== (right.length === 0)) {
     const empty = left.length ? b : a
     if (hasDeployed(pack,state,empty)) {
-      const player = state.players[empty]
+      const player = required(state.players[empty], 'elimination candidate')
       // An empty army must have a chance to reinforce. Never assume a player
       // could buy a unit just because one remains in the deck.
-      const piece = (id:string) => pack.cards[id].type !== 'tactic'
+      const piece = (id:string) => cardById(pack.cards, id).type !== 'tactic'
       const reserves = player.hand.some(piece) ||
         (player.hand.length < pack.rules.handCap && player.pile.some(piece))
       // In Full Command the first seat cannot respond to a wipe after End turn.

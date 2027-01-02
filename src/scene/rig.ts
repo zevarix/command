@@ -5,8 +5,8 @@ import { sides } from './metal'
 import { holdToRead } from '../controls'
 
 export type CameraAction = 'reset' | 'top' | 'left' | 'right' | 'in' | 'out'
-export type Projection = { x: number; y: number; size: number }
-type Pointer = { x: number; y: number; pan: boolean }
+export interface Projection { x: number; y: number; size: number }
+interface Pointer { x: number; y: number; pan: boolean }
 type Camera = T.PerspectiveCamera | T.OrthographicCamera
 const clamp = T.MathUtils.clamp
 
@@ -45,7 +45,7 @@ export class Rig {
     // Room buttons sit over the canvas. One input surface means a drag or
     // pinch can start on either without also committing a tile order.
     const canvas = this.surface = host.hasAttribute('data-room-input') ? host : renderer.domElement
-    this.yaw = this.homeYaw = host.dataset.roomInput === 'B' ? Math.PI : 0
+    this.yaw = this.homeYaw = host.dataset['roomInput'] === 'B' ? Math.PI : 0
     const { signal } = this.listeners
     holdToRead(canvas, e => this.indicate(this.hit(e)), signal)
     canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
@@ -112,7 +112,7 @@ export class Rig {
     // the back rank's helmets. Geometry and DOM labels share this exact matrix.
     const bounds = new T.Box3()
     for (const x of sides) for (const z of sides) {
-      for (const [edge, y] of [[.23, -.36], [.22, .025], [-.314, .892]]) {
+      for (const [edge, y] of [[.23, -.36], [.22, .025], [-.314, .892]] as const) {
         bounds.expandByPoint(new T.Vector3(
           x * (map.width / 2 + edge), y, z * (map.height / 2 + edge),
         ).project(camera))
@@ -191,7 +191,8 @@ export class Rig {
       }
     }
     const [hit] = this.ray.intersectObjects(this.pickable, false)
-    return hit?.object.userData.cell ?? floorCell
+    const cell:unknown = hit?.object.userData['cell']
+    return typeof cell === 'number' ? cell : floorCell
   }
 
   private indicate(cell: number | null) {

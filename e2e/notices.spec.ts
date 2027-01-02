@@ -6,7 +6,7 @@ test('Pages and portable editions carry all software and font notices',()=>{
  const text=read('public/notices.txt')
  expect(text.length).toBeGreaterThan(0)
  expect(read('artifacts/pages-site/notices.txt')).toEqual(text)
- const embedded=read('dist/Command.html').match(/<template id="third-party-notices">([\s\S]*?)<\/template>/)
- expect(embedded?.[1].trim()).toEqual('Third-party software and fonts only.\n'+
+ const embedded=/<template id="third-party-notices">([\s\S]*?)<\/template>/.exec(read('dist/Command.html'))
+ expect(embedded?.[1]?.trim()).toEqual('Third-party software and fonts only.\n'+
   text.replaceAll('&','&amp;').replaceAll('<','&lt;').trim())
 })

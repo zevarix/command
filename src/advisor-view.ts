@@ -1,3 +1,4 @@
+import {cardById} from './rules/cards'
 import { advise, type Advice } from './advisor'
 import { coordinate } from './debrief'
 import type { Observation, Pack } from './types'
@@ -29,7 +30,7 @@ function review(pack:Pack,v:Observation,a:Advice,pass:HTMLButtonElement,refresh:
     full?'The opponent acts next. Only reactions are available to you until round end.':
     'The opponent can pass to close the round or act and return control to you.'
   const spending=playable.length?playable.length+' playable card'+(playable.length===1?'':'s')+
-    ' · '+ Math.min(...playable.map(id=>pack.cards[id].cost))+' CP minimum':
+    ' · '+ Math.min(...playable.map(id=>cardById(pack.cards,id).cost))+' CP minimum':
     v.followUp?'Cards unavailable during a follow-up order.':
     !v.hand.length?'Your hand is empty.':
     a.covers.length===v.hand.length?'Only reaction cards in hand.':'No card has an affordable legal target.'
@@ -63,7 +64,7 @@ function review(pack:Pack,v:Observation,a:Advice,pass:HTMLButtonElement,refresh:
   $('advisor-back').onclick=close
   $('advisor-proceed').onclick=()=>{
     close()
-    if(pass.isConnected && $('game').dataset.revision===String(v.revision))pass.click()
+    if(pass.isConnected && $('game').dataset['revision']===String(v.revision))pass.click()
   }
   $('advisor-back').focus({preventScroll:true})
 }
@@ -83,7 +84,7 @@ export function mountAdvisor(pack:Pack,v:Observation) {
   const update=()=>{
     const cue=alerts && headline(advice,pack.rules.turns==='full')
     const title='Tactical advisor'+(cue?' · '+cue:'')
-    button.dataset.alert=String(!!cue)
+    button.dataset['alert']=String(!!cue)
     button.title=title
     button.setAttribute('aria-label',title)
     button.innerHTML=icon(cue?'flag':'info')+'<span>'+(cue||'Advisor')+'</span>'+icon('right')

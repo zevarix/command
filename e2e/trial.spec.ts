@@ -1,14 +1,14 @@
+import { readSave, withoutWebGL2, writeStorage, shelfSaves } from './browser'
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { capture, saveKey, type Save } from '../src/autosave'
+import { capture, saveKey } from '../src/autosave'
 import { choose } from '../src/bot'
 import { pack, setup } from '../src/pack'
 import { Match } from '../src/replay'
 import { skirmishPack, victoryOptions } from '../src/victory'
 
-const save = (page: Page) => page.evaluate(k => JSON.parse(localStorage.getItem(k)!) as Save, saveKey)
 const badge = (page: Page) => page.locator('#hud .round small').first()
 const pass = (page: Page) => page.click('#orders [data-kind=pass]')
 const fits = async (page: Page) =>
@@ -32,12 +32,7 @@ async function menu(page: Page) {
 test.beforeEach(async ({page}) => {
   await page.context().setOffline(true)
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {value:function(id:string,...args:unknown[]) {
-      return id === 'webgl2' ? null : Reflect.apply(get,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
 })
 
@@ -74,7 +69,7 @@ test('Trial stays opt-in and compatible as armor, turn order and pack change', a
   await page.selectOption('[name=initiative]', 'A')
   await page.click('#setup [type=submit]')
   await expect(page.locator('#game')).toHaveAttribute('data-balance','false')
-  expect((await save(page)).position.tape.rules).not.toContain('.balance')
+  expect((await readSave(page)).position.tape.rules).not.toContain('.balance')
 })
 
 test('Windward grants the second player 7 CP and limits both deployment rows after refresh', async ({page}) => {
@@ -90,11 +85,11 @@ test('Windward grants the second player 7 CP and limits both deployment rows aft
   await page.locator('[data-hand]').first().click()
   expect(await cells()).toEqual([29,30,32,33])
   await pass(page)
-  const original = await save(page)
+  const original = await readSave(page)
   expect(original.position.tape.rules).toContain('.turns.full.balance1')
   await page.reload()
   await reveal(page,'A')
-  expect(await save(page)).toEqual(original)
+  expect(await readSave(page)).toEqual(original)
   await expect(badge(page)).toHaveText('Trial')
   await expect(page.locator('#power strong')).toHaveText('7')
   await page.locator('[data-hand]').first().click()
@@ -119,7 +114,7 @@ test('Hotseat pair preserves the finished game and exact deal, hides hands and s
   await expect(page.locator('#power strong')).toHaveText('6')
   await pass(page)
   await expect(page.locator('#game')).toHaveAttribute('data-phase','finished')
-  const original = await save(page)
+  const original = await readSave(page)
   const tape = original.position.tape
   await page.click('#veil [data-do=pair]')
   await fits(page)
@@ -136,9 +131,8 @@ test('Hotseat pair preserves the finished game and exact deal, hides hands and s
   await page.click('#swap-sides')
   await reveal(page,'A')
   expect(await hand()).toEqual(dealt)
-  expect((await save(page)).position.tape).toEqual({...tape, steps:[]})
-  const shelf = await page.evaluate(k => Object.keys(localStorage).filter(n => n.startsWith(k+'.shelf.'))
-    .map(n => JSON.parse(localStorage.getItem(n)!).data.save),saveKey)
+  expect((await readSave(page)).position.tape).toEqual({...tape, steps:[]})
+  const shelf=await shelfSaves(page)
   expect(shelf).toContainEqual(original)
 })
 
@@ -152,7 +146,7 @@ test('Elimination shows automatic protection before the shot and remembers its u
   const shot = match.view().legal.find(a => a.kind === 'attack' && a.autoGuard)!
   expect(shot.damage).toBe(2)
   const before = capture({game:match, modes:{A:'human', B:'human'}})
-  await page.evaluate(([key,value]) => localStorage.setItem(key,value), [saveKey,JSON.stringify(before)])
+  await writeStorage(page,saveKey,JSON.stringify(before))
   await page.reload()
   await reveal(page,'A')
   await expect(badge(page)).toHaveText('Guard B')
@@ -178,7 +172,7 @@ test('Solo swap puts Tactical in the opening seat with the same deal and gives t
   await pass(page)
   const board = page.locator('#game')
   await expect(board).toHaveAttribute('data-phase','finished',{timeout:20000})
-  const previous = await save(page)
+  const previous = await readSave(page)
   expect(previous.modes).toEqual({A:'human',B:'standard'})
   await page.click('#veil [data-do=pair]')
   await page.click('#swap-sides')
@@ -186,7 +180,7 @@ test('Solo swap puts Tactical in the opening seat with the same deal and gives t
   await expect(board).toHaveAttribute('data-phase','turn')
   await expect(page.locator('#power strong')).toHaveText('6')
   await expect(page.locator('[data-hand]')).toHaveCount(4)
-  const paired = await save(page)
+  const paired = await readSave(page)
   expect(paired.modes).toEqual({A:'standard',B:'human'})
   expect(paired.position.tape.setup).toEqual(previous.position.tape.setup)
   expect(paired.position.tape.rules).toEqual(previous.position.tape.rules)

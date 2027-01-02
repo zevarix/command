@@ -117,9 +117,25 @@ Use Node.js 22.24.0 and npm. From the project root run
 
 ```sh
 npm ci
+npm --prefix tools/lint ci --ignore-scripts
+npm run typecheck
+npm run lint
+npm run format:check
 npm test
 npm run build
 ```
+
+The app, scripts and tests use TypeScript 7 with strict indexed access, exact optional
+properties, unused declaration and control flow checks. The build also runs the type checker.
+ESLint checks JavaScript and applies the recommended and stylistic type-aware rules to
+TypeScript with zero warnings allowed. Its parser needs the TypeScript 6 compiler API,
+so `tools/lint` has its own locked development dependencies. The game and its builds
+continue to use the root compiler.
+
+Run `npm run lint:fix` for safe automatic fixes and `npm run format` for Prettier.
+Review the diff before committing. Pack data, reference recordings, generated results and
+lockfiles keep their own formats. Even whitespace changes to the ranked source files require
+[build qualification](docs/competition.md) against the replay fixtures and full suite.
 
 Open `dist/Command.html` for a portable copy, or run `npm run dev` for local development. The output under `dist/` is generated. The build also stages a smaller static website in `artifacts/pages-site/`. After the checks on `main` pass, GitHub Actions publishes that directory to Pages. Pull requests test the same project path without deploying.
 

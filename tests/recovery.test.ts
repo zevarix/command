@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import {test, type TestContext} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn, type ChildProcess} from 'node:child_process'
@@ -9,7 +10,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {createHash} from 'node:crypto'
 import {Rooms, RoomError, catalog, type RoomSnapshot} from '../src/connected/rooms'
 import {persistentRooms} from '../src/connected/storage'
-import type {RoomState} from '../src/connected/wire'
+import {roomState} from '../src/connected/wire'
 import {Match} from '../src/replay'
 import {pack} from '../src/pack'
 import fixture from './fixtures/relay-07.json' with {type:'json'}
@@ -18,7 +19,7 @@ const queue={type:'queue',pack:pack.id}
 const create={type:'create',pack:pack.id}
 const deal=()=>fixture.setup.seed
 const code=(status:number)=>(e:unknown)=>e instanceof RoomError&&e.status===status
-const json=(input:unknown)=>JSON.parse(JSON.stringify(input))
+const json=(input:unknown):unknown=>JSON.parse(JSON.stringify(input))
 function database(t:TestContext) {
   const dir=mkdtempSync(join(tmpdir(),'command-recovery-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -36,19 +37,26 @@ async function worker(t:TestContext,file:string,port=0) {
   const child=spawn(process.execPath,['--import','tsx','--input-type=module','-e',script],{
     env:{...process.env,FILE:file,PORT:String(port)},stdio:['ignore','ignore','inherit','ipc']})
   t.after(()=>stop(child))
-  const [started]=await Promise.race([
+  const messages:unknown[]=await Promise.race([
     once(child,'message'),once(child,'exit').then(()=>{throw Error('Room worker failed to start')})])
-  const {origin,tokens}=started as {origin:string;tokens:string[]}
+  const started=fixtureAt(messages,0)
+  assert.ok(started && typeof started==='object' && 'origin' in started && 'tokens' in started)
+  const {origin,tokens}=started
+  assert.ok(typeof origin==='string' && Array.isArray(tokens) && tokens.length===2)
+  const a:unknown=tokens[0], b:unknown=tokens[1]
+  assert.ok(typeof a==='string' && typeof b==='string')
   const request=(token:string,command?:unknown)=>fetch(origin+'/room',{
     method:command?'POST':'GET',
     headers:{origin,cookie:'command_'+new URL(origin).port+'='+token,'content-type':'application/json'},
-    body:command?JSON.stringify(command):undefined})
+    body:command?JSON.stringify(command):null})
   async function play(token:string,command?:unknown) {
     const response=await request(token,command)
     assert.equal(response.status,200)
-    return await response.json() as RoomState
+    const state:unknown=await response.json()
+assert.ok(roomState(state))
+return state
   }
-  return {origin,tokens,request,play,child}
+  return {origin,tokens:[a,b] as const,request,play,child}
 }
 async function stop(child:ChildProcess) {
   if(child.exitCode!==null||child.signalCode!==null)return
@@ -57,7 +65,7 @@ async function stop(child:ChildProcess) {
   await exited
 }
 
-test('SIGKILL during defense preserves both views, first-order receipts, reports and the outcome',{timeout:30000},async t=>{
+void test('SIGKILL during defense preserves both views, first-order receipts, reports and the outcome',{timeout:30000},async t=>{
   const file=database(t)
   let host=await worker(t,file)
   const [a,b]=host.tokens
@@ -68,13 +76,13 @@ test('SIGKILL during defense preserves both views, first-order receipts, reports
   while(!game.result){
     const token=game.decision==='A'?a:b
     const n=game.length
-    const first=game.view().legal.find(a=>a.id===fixture.steps[n].command.action)!
+    const first=game.view().legal.find(a=>a.id===fixtureAt(fixture.steps, n).command.action)!
     const cmd={type:'play',room,revision:n,action:first.id}
     if(first.kind==='activate'){
-      Object.assign(cmd,{piece:first.piece,action:fixture.steps[n+1].command.action})
-      game.play(fixture.steps[n].command)
+      Object.assign(cmd,{piece:first.piece,action:fixtureAt(fixture.steps, n+1).command.action})
+      game.play(fixtureAt(fixture.steps, n).command)
     }
-    game.play(fixture.steps[game.length].command)
+    game.play(fixtureAt(fixture.steps, game.length).command)
     const response=await host.play(token,cmd)
     assert.equal(response.view?.revision,game.length)
     if(!game.view().pending&&!game.result)continue
@@ -93,8 +101,8 @@ test('SIGKILL during defense preserves both views, first-order receipts, reports
       assert.deepEqual(restored.view,json(game.view(i===0?'A':'B')))
       assert.ok(!/"(?:seed|pile|steps|setup|commands|sessions|snapshot|check)":/.test(JSON.stringify(restored)))
     }
-    assert.equal((await host.play(host.tokens[0])).phase,'lobby')
-    assert.equal((await host.request(host.tokens[0],cmd)).status,409)
+    assert.equal((await host.play(fixtureAt(host.tokens, 0))).phase,'lobby')
+    assert.equal((await host.request(fixtureAt(host.tokens, 0),cmd)).status,409)
     assert.equal((await host.play(a,report)).reported,true)
     assert.deepEqual(await host.play(token,cmd),before[token===a?0:1])
     assert.equal((await host.request(token,{...cmd,action:'different'})).status,409)
@@ -105,11 +113,11 @@ test('SIGKILL during defense preserves both views, first-order receipts, reports
   try{
     assert.equal(authority.reports().length,1)
     assert.equal(authority.usage().remaining,0)
-    assert.equal(authority.exportState().state.rooms[0].game?.check,game.id)
+    assert.equal(fixtureAt(authority.exportState().state.rooms, 0).game?.check,game.id)
   }finally{authority.close()}
 })
 
-test('two processes race for one queue seat and one decision, with no stale writes',{timeout:20000},async t=>{
+void test('two processes race for one queue seat and one decision, with no stale writes',{timeout:20000},async t=>{
   const file=database(t)
   const [x,y]=await Promise.all([worker(t,file),worker(t,file)])
   const [a,b]=x.tokens
@@ -133,23 +141,23 @@ test('two processes race for one queue seat and one decision, with no stale writ
   assert.equal((await x.request(d,create)).status,503)
 })
 
-test('JSONB key ordering, trusted subjects, partial departures, budgets and absolute deadlines survive recovery',()=>{
+void test('JSONB key ordering, trusted subjects, partial departures, budgets and absolute deadlines survive recovery',()=>{
   let time=100
   const options={now:()=>time,deal,allowance:4,slots:2}
   let host=new Rooms(options)
   const subject='pre-authenticated-subject'
   const a=host.identify(subject),b=host.identify('second'),c=host.open()
   const {room,invite}=host.send(a,create)
-  const next={...queue,pack:catalog[1].id}
+  const next={...queue,pack:fixtureAt(catalog, 1).id}
   const other=host.send(c,next)
   const snapshot=host.exportState()
-  const saved=JSON.stringify(snapshot,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+  const saved=JSON.stringify(snapshot,(_,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?
     Object.fromEntries(Object.entries(v).reverse()):v)
   for(const id of [subject,a,b,c])assert.equal(saved.includes(id),false)
   host=Rooms.restore(JSON.parse(saved),options)
   assert.equal(host.identify(subject),a)
   assert.equal(host.open(c),c)
-  assert.throws(()=>host.read(snapshot.state.sessions[0].key),code(401))
+  assert.throws(()=>host.read(fixtureAt(snapshot.state.sessions, 0).key),code(401))
   assert.equal(host.read(c).room,other.room)
   const joined=host.send(b,{type:'join',invite,pack:pack.id})
   assert.equal(joined.room,room)
@@ -176,36 +184,36 @@ test('JSONB key ordering, trusted subjects, partial departures, budgets and abso
   assert.throws(()=>host.send(b,queue),code(503))
 })
 
-test('invalid or incompatible private checkpoints fail closed even with a recomputed outer checksum',()=>{
+void test('invalid or incompatible private checkpoints fail closed even with a recomputed outer checksum',()=>{
   const h=new Rooms({deal})
   const a=h.open(),b=h.open()
   const {room}=h.send(a,queue)
   h.send(b,queue)
-  h.send(a,{type:'play',room,revision:0,action:fixture.steps[0].command.action})
+  h.send(a,{type:'play',room,revision:0,action:fixtureAt(fixture.steps, 0).command.action})
   const saved=h.exportState()
-  saved.state.rooms[0].game!.commands.length=0
-  assert.equal(h.exportState().state.rooms[0].game?.commands.length,1)
+  fixtureAt(saved.state.rooms, 0).game!.commands.length=0
+  assert.equal(fixtureAt(h.exportState().state.rooms, 0).game?.commands.length,1)
   assert.throws(()=>Rooms.restore(saved),/checkpoint/)
   function damaged(change:(s:RoomSnapshot['state'])=>void){
     const snapshot=h.exportState()
     change(snapshot.state)
-    snapshot.check=createHash('sha256').update(JSON.stringify(snapshot.state,(_,v)=>
-      v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)).digest('hex')
+    snapshot.check=createHash('sha256').update(JSON.stringify(snapshot.state,(_,v:unknown)=>
+      v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v)).digest('hex')
     assert.throws(()=>Rooms.restore(snapshot),/checkpoint/)
   }
-  damaged(s=>s.rooms[0].members[0]=s.rooms[0].members[1])
-  damaged(s=>s.rooms[0].game!.commands[0]=999)
-  damaged(s=>s.rooms[0].game!.commands[0]=0)
-  damaged(s=>s.rooms[0].game!.seed++)
-  damaged(s=>s.rooms[0].game!.check='wrong')
-  damaged(s=>s.rooms[0].end='Unexpected outcome')
-  damaged(s=>s.rooms[0].end='Seat A left the match. No rating change.')
-  damaged(s=>s.sessions[0].reason='Unexpected outcome')
+  damaged(s=>fixtureAt(s.rooms, 0).members[0]=fixtureAt(fixtureAt(s.rooms, 0).members,1))
+  damaged(s=>fixtureAt(s.rooms, 0).game!.commands[0]=999)
+  damaged(s=>fixtureAt(s.rooms, 0).game!.commands[0]=0)
+  damaged(s=>fixtureAt(s.rooms, 0).game!.seed++)
+  damaged(s=>fixtureAt(s.rooms, 0).game!.check='wrong')
+  damaged(s=>fixtureAt(s.rooms, 0).end='Unexpected outcome')
+  damaged(s=>fixtureAt(s.rooms, 0).end='Seat A left the match. No rating change.')
+  damaged(s=>fixtureAt(s.sessions, 0).reason='Unexpected outcome')
   damaged(s=>s.remaining++)
-  damaged(s=>s.rooms[0].pack='unknown')
+  damaged(s=>fixtureAt(s.rooms, 0).pack='unknown')
 })
 
-test('SQLite retains rejected attempts, rolls back failed writes and refuses a damaged file',t=>{
+void test('SQLite retains rejected attempts, rolls back failed writes and refuses a damaged file',t=>{
   const file=database(t)
   const options={now:()=>1000,deal}
   const first=persistentRooms(file,options)
@@ -227,7 +235,7 @@ test('SQLite retains rejected attempts, rolls back failed writes and refuses a d
     db.exec("UPDATE room_authority SET payload='{}'")
     assert.throws(()=>second.read(a),/checkpoint/)
     assert.throws(()=>persistentRooms(file),/checkpoint/)
-    assert.equal(db.prepare('SELECT payload FROM room_authority').get()?.payload,'{}')
+    assert.equal(db.prepare('SELECT payload FROM room_authority').get()?.['payload'],'{}')
     db.exec('PRAGMA user_version=999')
     assert.throws(()=>persistentRooms(file),/version/)
   }finally{second.close();db.close()}

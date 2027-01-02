@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import {standardPack as pack} from './pack'
 import {$,art,dialog,esc,icon} from './ui'
 import {
@@ -7,7 +9,7 @@ import {
 import './teams.css'
 
 const slot='command.stargazer.team-ops'
-const unitName=(v:TeamView,p:Pilot)=>pack.cards[v.units[p].card].name
+const unitName=(v:TeamView,p:Pilot)=>cardById(pack.cards,v.units[p].card).name
 const faction=(side:Side)=>'<span class="sr-'+side+'">'+sides[side]+'</span>'
 const pilot=(seat:Pilot)=>'<b class="sr-'+sideOf[seat]+'">'+seat+'</b>'
 const modeLabel=(mode:TeamMode)=>mode==='coop'?'Co-op · 2 vs AI':'2 vs 2 · Hotseat'
@@ -38,7 +40,7 @@ function board(v:TeamView,target?:number){
   const who=unit?unit.seat+' · '+unitName(v,unit.seat)+' · '+unit.hp+' HP'+(unit.guard?' · Guard':''):''
   const targetable=opts.length||v.self&&unit&&!v.pending
   const label=[name,terrain,who,...opts.map(o=>o.kind==='move'?'Move · 1 AP':o.kind==='attack'?'Select to attack · '+o.damage+' damage':'Select for '+o.kind)].filter(Boolean).join(' · ')
-  const portrait=unit?'<img src="'+art(pack.cards[unit.card].art)+'" alt=""><b>'+unit.seat+'</b><strong>'+unit.hp+'<i> HP</i></strong>'+
+  const portrait=unit?'<img src="'+art(cardById(pack.cards,unit.card).art)+'" alt=""><b>'+unit.seat+'</b><strong>'+unit.hp+'<i> HP</i></strong>'+
    (unit.guard?'<span class="sr-ward">'+icon('shield')+'</span>':''):''
   const sign=mark?'<span class="sr-site">'+icon('flag')+'</span>':t==='cover'?'<i class="sr-cover"></i>':''
   const glyph=action?'<span class="sr-glyph">'+icon(action==='attack'?'aim':action==='aid'?'protect':'move')+'</span>':''
@@ -52,7 +54,7 @@ function board(v:TeamView,target?:number){
 
 function orderButton(v:TeamView,o:TeamOrder){
  const unit=Object.values(v.units).find(u=>u.cell===o.cell&&u.hp)
- const amount=o.kind==='repair'&&unit?Math.min(2,pack.cards[unit.card].hp-unit.hp):0
+ const amount=o.kind==='repair'&&unit?Math.min(2,cardById(pack.cards,unit.card).hp-unit.hp):0
  const choices:Record<TeamOrder['kind'],[string,string,string]>={
   move:['move','Move','Move once this turn.'],
   attack:['aim','Fire · '+o.damage+' damage','Fire once this turn. The enemy may use Cover Protocol.'],
@@ -71,12 +73,12 @@ function orderButton(v:TeamView,o:TeamOrder){
 }
 
 function consoleView(v:TeamView,target?:number){
- const p=v.decision,unit=v.units[p],def=pack.cards[unit.card]
+ const p=v.decision,unit=v.units[p],def=cardById(pack.cards,unit.card)
  const dest=Object.values(v.units).find(u=>u.hp&&u.cell===target)
  const abilities=v.legal.filter(o=>o.kind!=='move'&&(o.cell===undefined||target===o.cell))
  const buttons=abilities.map(o=>orderButton(v,o)).join('')
  const turn=v.pending?'Reaction · '+p+' for '+v.pending.target:'Pilot '+p+' · '+v.ap+' AP left'
- const self=v.hand[0],support=self?pack.cards[self]:undefined
+ const self=v.hand[0],support=self?cardById(pack.cards,self):undefined
  const ally=pilots.find(a=>a!==p&&sideOf[p]===sideOf[a])!
  const stock=v.units[ally].hp?'Ally '+ally+' · '+v.alliedStock[ally]+(v.alliedStock[ally]===1?' card':' cards')+' left':'Ally '+ally+' · Out'
  const card=support?'<div class="sr-private"><img src="'+art(support.art)+'" alt=""><div><small>Private support</small><b>'+esc(support.name)+'</b><p>'+
@@ -144,10 +146,10 @@ export function openTeams(back:()=>void){
  function briefing(confirm=false){
   clearTimeout(timer)
   root.removeAttribute('data-live')
-  delete root.dataset.seat
+  delete root.dataset['seat']
   const v=match?.view()
   const resume=v&&!v.result?runButton('resume',icon('play')+' Resume · Round '+v.round+' · '+modeLabel(v.mode),'primary'):''
-  root.innerHTML='<div class="sr-hero"><img alt="" src="'+art(pack.cards.R01.art)+'"><div><small>Relay defense &nbsp; / &nbsp; Local</small><h1>Signal Run</h1>'+
+  root.innerHTML='<div class="sr-hero"><img alt="" src="'+art(cardById(pack.cards,'R01').art)+'"><div><small>Relay defense &nbsp; / &nbsp; Local</small><h1>Signal Run</h1>'+
    '<p>Four pilots. Three signals. Hold gold sites together to score '+goal+' points or eliminate the enemy team.</p></div></div>'+
    warning()+'<div class="sr-start">'+(confirm?'<p>Replace the team operation? Your skirmish will stay untouched.</p>'+runButton('cancel','Keep operation')+runButton('replace','Replace','primary'):
     resume+'<label>First team <select id="signal-first"><option value="blue">Response · A + C</option><option value="orange">Security · B + D</option></select></label>'+
@@ -158,7 +160,7 @@ export function openTeams(back:()=>void){
  }
  let mode:TeamMode='coop',first:Side='blue'
  function begin(){
-  match=new TeamMatch(pack,{mode,first,seed:crypto.getRandomValues(new Uint32Array(1))[0]})
+  match=new TeamMatch(pack,{mode,first,seed:required(crypto.getRandomValues(new Uint32Array(1))[0],'seed')})
   save()
   draw()
  }
@@ -174,8 +176,8 @@ export function openTeams(back:()=>void){
   const state=match.view()
   const own=revealed&&!state.result&&!localPilot(state.mode,state.decision)
   const v=own?match.view(state.decision):state
-  root.dataset.live=String(v.revision)
-  root.dataset.seat=v.decision
+  root.dataset['live']=String(v.revision)
+  root.dataset['seat']=v.decision
   root.innerHTML=scores(v)+timeline(v)+warning()+'<div class="sr-layout">'+board(v,target)+(own?consoleView(v,target):intermission(v))+'</div>'+
    '<div class="sr-foot"><div class="sr-history">'+v.log.slice(-3).map(l=>'<p>'+esc(l)+'</p>').join('')+'</div>'+
    runButton('briefing',icon('left')+' Briefing','sr-back')+'</div>'+directions
@@ -214,7 +216,7 @@ export function openTeams(back:()=>void){
   if(signal==='resume'){draw();return}
   if(!match||!root.querySelector('.sr-console'))return
   const v=match.view()
-  if(runCell!==undefined&&button.dataset.zone!=='move'){draw(true,Number(runCell));return}
+  if(runCell!==undefined&&button.dataset['zone']!=='move'){draw(true,Number(runCell));return}
   const order=runCell!==undefined?'move-'+runCell:key
   if(order)commit({seat:v.decision,revision:v.revision,order})
  })

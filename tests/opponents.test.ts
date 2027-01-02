@@ -1,3 +1,4 @@
+import { jsonRoundTrip } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {capture,restore,cloudbreak} from '../src/autosave'
@@ -17,7 +18,7 @@ function position(seed:number,n:number) {
   return observe(pack,s,s.decision)
 }
 
-test('Fixed personalities diverge from Tactical on legal decisions in real games',()=>{
+void test('Fixed personalities diverge from Tactical on legal decisions in real games',()=>{
   // Recreate the same games from the opening deal rather than planting pieces.
   const sorties=[
     [4,99,'aggressive','attack',9],
@@ -36,7 +37,7 @@ test('Fixed personalities diverge from Tactical on legal decisions in real games
   }
 })
 
-test('Adaptive begins on Cadet, steps up, relaxes and resets from public board information',()=>{
+void test('Adaptive begins on Cadet, steps up, relaxes and resets from public board information',()=>{
   for(const [revision,level,reason] of [[0,'easy','Opening round'],[5,'standard','Tied on VP'],[41,'easy','Ahead by 1 VP']] as const) {
     const v=position(1,revision)
     assert.deepEqual(adaptiveStep(pack,v,'A'),{level,why:reason})
@@ -52,7 +53,7 @@ test('Adaptive begins on Cadet, steps up, relaxes and resets from public board i
   assert.equal(isOpponent('human'),false)
 })
 
-test('Adaptive Elimination follows force count, then HP when tied',()=>{
+void test('Adaptive Elimination follows force count, then HP when tied',()=>{
   const game=skirmishPack(pack,{...victoryOptions(pack),mode:'elimination',rounds:20},'full',true)
   let s=create(game,setup(5))
   let hp=false,count=false
@@ -69,7 +70,7 @@ test('Adaptive Elimination follows force count, then HP when tied',()=>{
   assert.ok(hp&&count)
 })
 
-test('Personality and adaptive saves, swaps and tapes stay legal on both maps and win conditions',()=>{
+void test('Personality and adaptive saves, swaps and tapes stay legal on both maps and win conditions',()=>{
   for(const base of [pack,cloudbreak])for(const mode of ['vp','elimination'] as const){
     const rules=skirmishPack(base,{...victoryOptions(base),mode,rounds:mode==='vp'?base.rules.rounds:20},'full',true)
     for(const name of Object.keys(opponentNames) as Difficulty[]){
@@ -81,7 +82,7 @@ test('Personality and adaptive saves, swaps and tapes stay legal on both maps an
         const bot=modes[v.self==='A'?'A':'B']
         const chosen=choose(rules,v,bot)
         if(m.length===5) {
-          const saved=restore(rules,JSON.parse(JSON.stringify(capture({game:m,modes}))))
+          const saved=restore(rules,jsonRoundTrip(capture({game:m,modes})))
           assert.deepEqual(saved.modes,modes)
           assert.deepEqual(choose(rules,saved.game.view(),bot),chosen)
         }

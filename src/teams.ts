@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import {distance,objectives,paths,visible} from './geometry'
 import {hash} from './replay'
 import type {BoardMap,Pack,Terrain} from './types'
@@ -5,13 +7,13 @@ import type {BoardMap,Pack,Terrain} from './types'
 export type Pilot='A'|'B'|'C'|'D'
 export type Side='blue'|'orange'
 export type TeamMode='coop'|'versus'
-export type TeamSetup={mode:TeamMode;seed:number;first:Side}
-export type TeamOrder={kind:'move'|'attack'|'guard'|'finish'|'protect'|'brace'|'repair'|'cover'|'decline';cell?:number;damage?:number}
-export type TeamCommand={revision:number;seat:Pilot;order:string}
+export interface TeamSetup{mode:TeamMode;seed:number;first:Side}
+export interface TeamOrder{kind:'move'|'attack'|'guard'|'finish'|'protect'|'brace'|'repair'|'cover'|'decline';cell?:number;damage?:number}
+export interface TeamCommand{revision:number;seat:Pilot;order:string}
 type Support='N01'|'N02'
-type Member={seat:Pilot;side:Side;card:string;cell:number;hp:number;guard:boolean}
-type Interruption={target:Pilot;damage:number}
-type Phase={
+interface Member{seat:Pilot;side:Side;card:string;cell:number;hp:number;guard:boolean}
+interface Interruption{target:Pilot;damage:number}
+interface Phase{
  revision:number;round:number;queue:Pilot[];active:Pilot;decision:Pilot;ap:number
  moved:boolean;attacked:boolean;braced:boolean;pending?:Interruption
  score:Record<Side,number>;units:Record<Pilot,Member>
@@ -23,8 +25,8 @@ export type TeamView=Phase & {
  mode:TeamMode;self:Pilot|null;hand:Support[];alliedStock:Partial<Record<Pilot,number>>
  legal:TeamOrder[];paused:Pilot[]
 }
-type Step={command:TeamCommand;hash:string}
-type TeamTape={format:'command.team-ops/1';content:string;setup:TeamSetup;steps:Step[]}
+interface Step{command:TeamCommand;hash:string}
+interface TeamTape{format:'command.team-ops/1';content:string;setup:TeamSetup;steps:Step[]}
 
 export const pilots:Pilot[]=['A','B','C','D']
 export const sideOf:Record<Pilot,Side>={A:'blue',B:'orange',C:'blue',D:'orange'}
@@ -34,7 +36,7 @@ export const goal=4,rounds=4
 const key:Record<string,Terrain>={'.':'floor','#':'wall',C:'cover',O:'objective',R:'relay'}
 export const signalMap:BoardMap={
  id:'signal-run',version:'1',width:5,height:5,
- tiles:['.....','.C#C.','O.R.O','.C#C.','.....'].join('').split('').map(k=>key[k]),
+ tiles:['.....','.C#C.','O.R.O','.C#C.','.....'].join('').split('').map(k=>required(key[k],'team terrain')),
  deployment:{A:[1],B:[23],C:[3],D:[21]},
 }
 const cards:Record<Pilot,string>={A:'R01',B:'S01',C:'R06',D:'S02'}
@@ -58,8 +60,9 @@ function start(pack:Pack,setup:TeamSetup):State{
  if(Object.keys(setup).sort().join()!=='first,mode,seed'||!Number.isInteger(seed)||seed<0||seed>0xffffffff||
     !['blue','orange'].includes(first)||!['coop','versus'].includes(mode))throw Error('Invalid team setup')
  const queue=initiative(first,1)
+ const leader=required(queue[0],'initiative leader')
  const units=privateRecord(seat=>({
-  seat,side:sideOf[seat],cell:signalMap.deployment[seat][0],card:cards[seat],hp:pack.cards[cards[seat]].hp,guard:false,
+  seat,side:sideOf[seat],cell:required(signalMap.deployment[seat]?.[0],'deployment'),card:cards[seat],hp:cardById(pack.cards,cards[seat]).hp,guard:false,
  }))
  // Each pilot gets one of each support card in a private, seeded order.
  let roll=seed
@@ -68,14 +71,14 @@ function start(pack:Pack,setup:TeamSetup):State{
   return roll<0x80000000?['N01','N02']:['N02','N01']
  })
  return {
-  revision:0,round:1,queue,active:queue[0],decision:queue[0],ap:2,moved:false,attacked:false,braced:false,
+  revision:0,round:1,queue,active:leader,decision:leader,ap:2,moved:false,attacked:false,braced:false,
   score:{blue:0,orange:0},units,hands,log:['Hold gold sites to score. '+queue[0]+' leads.'],
  }
 }
 
 function orders(pack:Pack,s:State):TeamOrder[]{
  const legal:TeamOrder[]=[]
- const a=s.units[s.active],def=pack.cards[a.card]
+ const a=s.units[s.active],def=cardById(pack.cards,a.card)
  if(s.result)return legal
  if(s.pending)return [{kind:'cover',damage:Math.max(1,s.pending.damage-2)},{kind:'decline',damage:s.pending.damage}]
  const units=alive(s).map(p=>s.units[p])
@@ -88,9 +91,9 @@ function orders(pack:Pack,s:State):TeamOrder[]{
   const d=distance(signalMap,a.cell,cell)
   if(unit.side===a.side){
    if(def.effect==='protect'&&d===1&&!unit.guard)legal.push({kind:'protect',cell})
-   if(s.hands[s.active][0]==='N01'&&unit.hp<pack.cards[unit.card].hp)legal.push({kind:'repair',cell})
+   if(s.hands[s.active][0]==='N01'&&unit.hp<cardById(pack.cards,unit.card).hp)legal.push({kind:'repair',cell})
   }else if(!s.attacked&&d<=def.rng+Number(s.braced)&&visible(signalMap,[],a.cell,cell)){
-   const damage=Math.max(1,def.atk-pack.cards[unit.card].arm-Number(signalMap.tiles[cell]==='cover')-Number(unit.guard))
+   const damage=Math.max(1,def.atk-cardById(pack.cards,unit.card).arm-Number(signalMap.tiles[cell]==='cover')-Number(unit.guard))
    legal.push({kind:'attack',cell,damage})
   }
  }
@@ -134,7 +137,7 @@ function endTurn(s:State,setup:TeamSetup){
   s.round++
   s.queue=initiative(setup.first,s.round).filter(p=>s.units[p].hp>0)
  }
- s.active=s.decision=s.queue[0]
+ s.active=s.decision=required(s.queue[0],'next pilot')
  s.ap=2
  s.attacked=s.moved=s.braced=false
 }
@@ -177,7 +180,7 @@ function resolve(pack:Pack,s:State,setup:TeamSetup,order:TeamOrder){
   case 'protect':target!.guard=true;log(s,seat+' guards ally '+target!.seat);break
   case 'repair':{
    const unit=target!
-   const amount=Math.min(2,pack.cards[unit.card].hp-unit.hp)
+   const amount=Math.min(2,cardById(pack.cards,unit.card).hp-unit.hp)
    unit.hp+=amount
    s.hands[seat].shift()
    log(s,seat+' repairs '+unit.seat+' · +'+amount+' HP')
@@ -271,7 +274,7 @@ export function teamBot(pack:Pack,v:TeamView):TeamCommand{
    case 'move':{
     const cell=a.cell!
     const front=Math.min(...sites.map(c=>distance(signalMap,c,cell)))
-    const reach=!v.attacked&&v.ap>1&&foes.some(u=>distance(signalMap,u.cell,cell)<=pack.cards[me.card].rng&&visible(signalMap,[],cell,u.cell))
+    const reach=!v.attacked&&v.ap>1&&foes.some(u=>distance(signalMap,u.cell,cell)<=cardById(pack.cards,me.card).rng&&visible(signalMap,[],cell,u.cell))
     return (sites.includes(me.cell)?-30:10)+(sites.includes(cell)?18:0)-front*4+(reach?6:0)
    }
    case 'guard':return 4

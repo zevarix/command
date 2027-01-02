@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import { test, expect, type Page } from '@playwright/test'
 import { readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
@@ -13,7 +14,7 @@ async function openGame(page: Page) {
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message))
   await page.context().route('**/*', async route => {
-    const url = route.request().url().split('?')[0]
+    const url = route.request().url().replace(/\?.*$/,'')
     const file = url === site ? 'index.html' : url.slice(site.length)
     if (!url.startsWith(site) || !files.has(file)) {
       errors.push(url)
@@ -21,14 +22,7 @@ async function openGame(page: Page) {
     }
     return route.fulfill({ path: resolve(root, file) })
   })
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-      value: function(id: string, ...rest: unknown[]) {
-        return id === 'webgl2' ? null : Reflect.apply(original, this, [id, ...rest])
-      },
-    })
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(site+'?seed=275')
   await at(page, 0, 'turn', 'A')
   await expect(page.locator('.flat .tile')).toHaveCount(49)
@@ -60,7 +54,7 @@ function position(page: Page) {
     resources: document.querySelector('#power')!.textContent,
     hand: Array.from(document.querySelectorAll('.handcard'), card => card.getAttribute('aria-label')),
     board: Array.from(document.querySelectorAll<HTMLElement>('.tile'), tile => [
-      tile.dataset.cell, tile.dataset.owner, tile.dataset.ready, tile.textContent,
+      tile.dataset['cell'], tile.dataset['owner'], tile.dataset['ready'], tile.textContent,
     ]),
   }))
 }
@@ -98,7 +92,7 @@ test('hotseat restores behind Reveal during a handoff and after a hand was visib
     const watcher = new MutationObserver(changes => {
       for (const change of changes) for (const node of change.addedNodes) {
         if (node instanceof Element && (node.matches('.handcard') || node.querySelector('.handcard'))) {
-          document.documentElement.dataset.handSeen = 'yes'
+          document.documentElement.dataset['handSeen'] = 'yes'
           watcher.disconnect()
         }
       }

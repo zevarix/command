@@ -68,13 +68,13 @@ export function paths(
   const obstacles = new Set(blocked)
   obstacles.add(from)
   const queue = [{ cell: from, path: [] as Cell[], discounted: false }]
-  const seen = [new Set<Cell>(), new Set<Cell>()]
-  for (let i = 0; i < queue.length; i++) {
-    const { cell, path, discounted } = queue[i]
+  const seen = new Set<Cell>()
+  const discountedSeen = new Set<Cell>()
+  for (const { cell, path, discounted } of queue) {
     for (const next of neighbors(map, cell)) {
       if (obstacles.has(next) || map.tiles[next] === 'wall') continue
       const free = discounted || (hover && map.tiles[next] === 'cover')
-      const visited = seen[Number(free)]
+      const visited = free ? discountedSeen : seen
       if (path.length + 1 > budget + Number(free) || visited.has(next)) continue
       visited.add(next)
       const route = [...path, next]

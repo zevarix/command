@@ -1,16 +1,20 @@
+import {required} from './required'
 import { create, apply, legal, observe } from './engine'
 import type { Action, Kind, Observation, Pack, Setup, State, Decision, Event, Seat } from './types'
 
-type Parent = { recording:string; revision:number; stateHash:string }
-type Step = { command:Decision; events:Event[]; hash:string }
-type Staged = { command:Decision; state:State; events:Event[] }
-export type Transcript = {
+interface Parent { recording:string; revision:number; stateHash:string }
+interface Step { command:Decision; events:Event[]; hash:string }
+interface Staged { command:Decision; state:State; events:Event[] }
+export interface Transcript {
  format:'command.local/1'; pack:string; rules:string; map:string; content:string
  setup:Setup; initial:string; parent?:Parent; steps:Step[]
 }
-export type Snapshot = { format:'command.snapshot/1'; tape:Transcript; revision:number; hash:string }
-const stable=(input:unknown):string=> JSON.stringify(input,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
-  ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v)
+export interface Snapshot { format:'command.snapshot/1'; tape:Transcript; revision:number; hash:string }
+const stable=(input:unknown):string=> JSON.stringify(input,(_,v:unknown)=>{
+ if(!v || typeof v!=='object'||Array.isArray(v))return v
+ const fields = v as Record<string,unknown>
+ return Object.fromEntries(Object.keys(fields).sort().map(k=>[k,fields[k]]))
+})
 // A deterministic drift check, never an authenticity or authorization test.
 export function hash(value:unknown) {
  const s=stable(value)
@@ -55,9 +59,10 @@ export class Match {
   this.#record={format:'command.local/1',...header(pack),setup:copy(setup),initial:hash(state),steps:[]}
  }
  get length(){return this.#record.steps.length}
- get decision(){return this.#frames[this.length].decision}
- get result(){return this.#frames[this.length].outcome}
- get unranked(){return true}
+ get #current(){return required(this.#frames[this.length],'current position')}
+ get decision(){return this.#current.decision}
+ get result(){return this.#current.outcome}
+ get unranked(){return this.#record.format==='command.local/1'}
  get branch(){return this.#record.parent && copy(this.#record.parent)}
  // Give the client a detached copy for rendering and portable custom saves.
  contentPack():Pack{return copy(this.#pack)}
@@ -79,30 +84,30 @@ export class Match {
   return copy(steps)
  }
  play(command:Decision) {
-  return this.#commit({command,...apply(this.#pack,this.#frames[this.length],command)})[0]
+  return required(this.#commit({command,...apply(this.#pack,this.#current,command)})[0],'committed decision')
  }
  #unitStep(frame:State,request:Action,kinds:Kind[]):Staged {
   const option=legal(this.#pack,frame).find(a=>a.id===request?.id)
   if(!option||!kinds.includes(option.kind)||!sameAction(option,request))throw Error('Stale or invalid unit order')
   const actor=frame.pieces.find(p=>p.id===option.piece)
-  if(!actor||actor.owner!==frame.decision||actor.owner!==frame.active)throw Error('Wrong unit owner')
+  if(actor?.owner!==frame.decision||actor.owner!==frame.active)throw Error('Wrong unit owner')
   const command={revision:frame.revision,seat:actor.owner,action:option.id}
   return {command,...apply(this.#pack,frame,command)}
  }
  previewUnit(start:Action):Observation {
-  const activation=this.#unitStep(this.#frames[this.length],start,['activate'])
+  const activation=this.#unitStep(this.#current,start,['activate'])
   return observe(this.#pack,activation.state,activation.command.seat)
  }
  playUnit(start:Action,order:Action) {
   // Validate the pair on detached frames before appending either replay step.
-  const activation=this.#unitStep(this.#frames[this.length],start,['activate'])
+  const activation=this.#unitStep(this.#current,start,['activate'])
   const issued=this.#unitStep(activation.state,order,['move','attack','guard','ability'])
   return this.#commit(activation,issued)
  }
  exportPrivate():Transcript{return copy(this.#record)}
  publicLog(){
   return {format:'command.public/1',pack:this.#record.pack,rules:this.#record.rules,map:this.#record.map,
-    result:copy(this.result),events:this.events().map(({text,kind,cell})=>({text,kind,cell}))}
+    result:copy(this.result),events:this.events().map(({text,kind,cell})=>({text,kind,...(cell===undefined?{}:{cell})}))}
  }
  snapshot(revision=this.length):Snapshot {
   check(Number.isInteger(revision)&&revision>=0&&revision<=this.length,'Bad snapshot cursor')
@@ -113,7 +118,7 @@ export class Match {
  }
  fork(revision:number) {
   const snap=this.snapshot(revision)
-  check(!this.#frames[revision].outcome,'Finished positions have no further decisions')
+  check(!required(this.#frames[revision],'revision').outcome,'Finished positions have no further decisions')
   snap.tape.parent={recording:this.id,revision,stateHash:snap.hash}
   return Match.restore(this.#pack,snap)
  }
@@ -137,7 +142,7 @@ export class Match {
   const p=tape.parent
   if(p){
     check(typeof p.recording==='string'&&recordId.test(p.recording)&&Number.isInteger(p.revision)&&p.revision>=0&&
-     p.revision<=game.length&&hash(game.#frames[p.revision])===p.stateHash&&!game.#frames[p.revision].outcome,'Bad branch origin')
+     p.revision<=game.length&&hash(game.#frames[p.revision])===p.stateHash&&!required(game.#frames[p.revision],'branch frame').outcome,'Bad branch origin')
     game.#record.parent={recording:p.recording,revision:p.revision,stateHash:p.stateHash}
   }
   check(stable(game.#record)===stable(tape),'Unexpected recording data')

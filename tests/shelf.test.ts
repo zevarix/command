@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Shelf,makeSlot,openSlot,parseEntry,compatible,locked,label,type Entry} from '../src/shelf'
@@ -21,24 +22,24 @@ function storage(){
  }
  return {data,api,open:()=>new Shelf(()=>api)}
 }
-test('the v1 autosave stays in place and a stale shelf operation cannot replace another tab’s edit',()=>{
+void test('the v1 autosave stays in place and a stale shelf operation cannot replace another tab’s edit',()=>{
  const {open,data,api}=storage()
  new Autosave(()=>api).write(solo())
  const prior=data.get(saveKey)
  const a=open(),b=open()
  a.add(makeSlot('Copy',solo()))
- const row=a.rows()[0]
- b.rename(b.rows()[0],'Latest')
+ const row=fixtureAt(a.rows(),0)
+ b.rename(fixtureAt(b.rows(), 0),'Latest')
  assert.throws(()=>a.remove(row),/another tab/)
  assert.throws(()=>a.rename(row,'Old'),/another tab/)
- assert.equal(a.rows()[0].slot?.name,'Latest')
+ assert.equal(fixtureAt(a.rows(), 0).slot?.name,'Latest')
  a.add(makeSlot('New',solo()))
  a.remove(a.rows().find(r=>r.slot?.name==='New')!)
  assert.equal(data.get(saveKey),prior)
  assert.equal(new Autosave(()=>api).read(pack)!.game.seed,275)
  assert.equal(b.rows().length,1)
 })
-test('exercise and recording entries round trip independently, preserving branches, sources and replay cursor',()=>{
+void test('exercise and recording entries round trip independently, preserving branches, sources and replay cursor',()=>{
  const {open}=storage(),s=open()
  const p=new Practice('hold')
  p.play('15.1')
@@ -65,13 +66,13 @@ test('exercise and recording entries round trip independently, preserving branch
   }
  }
 })
-test('content, rules and slot compatibility are explicit, with unchanged recovery data',()=>{
+void test('content, rules and slot compatibility are explicit, with unchanged recovery data',()=>{
  const {open,api}=storage(),s=open()
  const old=makeSlot('Old',solo())
  if(!('save' in old.data))throw Error()
  old.rules=old.data.save.position.tape.rules='command.duel@0'
  s.add(old)
- const row=s.rows()[0]
+ const row=fixtureAt(s.rows(),0)
  assert.equal(compatible(row.slot!),false)
  assert.throws(()=>openSlot(row.slot!),/matching rules/)
  assert.equal(api.getItem(row.key),row.raw)
@@ -79,30 +80,31 @@ test('content, rules and slot compatibility are explicit, with unchanged recover
  const invalid:Entry=structuredClone(old)
  assert.throws(()=>parseEntry(JSON.stringify({...invalid,data:{...invalid.data,cursor:'unknown'}})))
  api.setItem(row.key,'corrupt')
- assert.equal(s.rows()[0].raw,'corrupt')
- assert.equal(s.rows()[0].slot,undefined)
+ assert.equal(fixtureAt(s.rows(), 0).raw,'corrupt')
+ assert.equal(fixtureAt(s.rows(), 0).slot,undefined)
 })
-test('live hotseat stays private even when a damaged slot claims the match ended',()=>{
+void test('live hotseat stays private even when a damaged slot claims the match ended',()=>{
  const {open,api}=storage(),s=open()
  const e=makeSlot('Shared',{game:match().fork(15),modes:{A:'human',B:'human'}})
  s.add(e)
- const row=s.rows()[0]
+ const row=fixtureAt(s.rows(),0)
  assert.equal(locked(row),true)
  if(!('save' in e.data))throw Error()
  e.data.save.position.tape.steps.at(-1)!.events.push({kind:'result',text:'Draw'})
  api.setItem(row.key,JSON.stringify(e))
- assert.equal(locked(s.rows()[0]),true)
+ assert.equal(locked(fixtureAt(s.rows(), 0)),true)
  assert.throws(()=>openSlot(e))
  api.setItem(row.key,JSON.stringify({...e,format:'command.slot/0'}))
- assert.equal(locked(s.rows()[0]),true)
+ assert.equal(locked(fixtureAt(s.rows(), 0)),true)
 })
-test('quota failure retains the earlier bytes and rejects an unrelated storage key',()=>{
+void test('quota failure retains the earlier bytes and rejects an unrelated storage key',()=>{
  const {open,api,data}=storage(),s=open()
  s.add(makeSlot('One',solo()))
  const prior=[...data.entries()]
  api.setItem=()=>{throw Error('quota')}
  assert.throws(()=>s.add(makeSlot('Two',solo())),/quota/)
- assert.throws(()=>s.rename(s.rows()[0],'Renamed'),/quota/)
- assert.throws(()=>s.remove({...s.rows()[0],key:saveKey}))
+ assert.throws(()=>s.rename(fixtureAt(s.rows(), 0),'Renamed'),/quota/)
+ const existing=fixtureAt(s.rows(),0)
+ assert.throws(()=>s.remove({...existing,key:saveKey}))
  assert.deepEqual([...data.entries()],prior)
 })

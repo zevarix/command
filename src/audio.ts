@@ -4,16 +4,16 @@ import clips from './stargazer/audio.json'
 type Track=ReturnType<typeof scoreFor>
 type Asset=Track|'effects'
 type Channel='music'|'effects'
-type Settings={on:boolean;music:number;effects:number}
+interface Settings{on:boolean;music:number;effects:number}
 const key='command.audio/1'
 const clamp=(n:number)=>Math.round(Math.max(0,Math.min(n,100)))
 export function settings(raw:string|null):Settings{
  const defaults={on:false,music:44,effects:70}
  try{
-  const s=JSON.parse(raw??'null')
-  if(typeof s?.on==='boolean'&&Number.isFinite(s.music)&&Number.isFinite(s.effects))
+  const s:unknown=JSON.parse(raw??'null')
+  if(s && typeof s==='object'&&'on' in s && 'music' in s && 'effects' in s && typeof s.on==='boolean'&&typeof s.music==='number'&&Number.isFinite(s.music)&&typeof s.effects==='number'&&Number.isFinite(s.effects))
    return {on:s.on,music:clamp(s.music),effects:clamp(s.effects)}
- }catch{}
+ }catch{ /* Audio remains usable without saved preferences. */ }
  return defaults
 }
 function preferences(){
@@ -40,14 +40,14 @@ function graph(){
  music.connect(limiter);effects.connect(limiter);limiter.connect(ctx.destination)
  return {ctx,music,effects}
 }
-type Voice={name:Track;source:AudioBufferSourceNode;fade:GainNode}
+interface Voice{name:Track;source:AudioBufferSourceNode;fade:GainNode}
 
 // The mixer owns no match state. A saved preference only takes effect on user input.
 export class Mixer{
  readonly prefs=preferences()
  #audio?:ReturnType<typeof graph>
  #bank=new Map<Asset,Promise<AudioBuffer>>()
- #voice?:Voice
+ #voice:Voice|undefined
  #notes=new Set<AudioBufferSourceNode>()
  #track:Track='array'
  #request=0
@@ -80,14 +80,14 @@ export class Mixer{
   return this.#track==='array'?'The Quiet Array':'Burn Window'
  }
  #store(){
-  try{localStorage.setItem(key,JSON.stringify(this.prefs))}catch{}
+  try{localStorage.setItem(key,JSON.stringify(this.prefs))}catch{ /* Audio remains usable without saved preferences. */ }
   this.#changed()
  }
  #visibility(hide:boolean){
   if(!this.#audio)return
   if(hide){
    this.stopEffects()
-   void this.#audio.ctx.suspend().catch(()=>{})
+   void this.#audio.ctx.suspend().catch(()=>undefined)
   }else if(this.prefs.on)this.#start()
  }
  #start(){
@@ -99,7 +99,7 @@ export class Mixer{
    void ctx.resume().then(()=>{this.#blocked=false;this.#changed()},failed)
    this.#levels()
    this.#score()
-   if(this.prefs.effects)void this.#load('effects').catch(()=>{})
+   if(this.prefs.effects)void this.#load('effects').catch(()=>undefined)
   }catch{failed()}
  }
  #load(name:Asset){
@@ -189,7 +189,7 @@ export class Mixer{
    source.onended=()=>{source.disconnect();fade.disconnect()}
    source.start()
    this.#voice={source,fade,name}
-  }).catch(()=>{})
+  }).catch(()=>undefined)
  }
  stopEffects(){
   this.#generation++
@@ -215,6 +215,6 @@ export class Mixer{
     this.#notes.add(source)
     source.start(ctx.currentTime+index*.155,offset,length)
    }
-  }).catch(()=>{})
+  }).catch(()=>undefined)
  }
 }

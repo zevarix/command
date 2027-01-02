@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import { bankForecast } from './advisor'
 import { coordinate, debrief } from './debrief'
 import { apply, legal } from './engine'
@@ -46,7 +48,7 @@ function board(v:Observation):State {
   }]))
   return {
     players,revision:v.revision,round:v.round,first:v.first,active:v.active,decision:v.decision,
-    pieces:v.pieces,blocked:v.blocked,passes:v.passes,followUp:v.followUp,autoGuardUsed:v.autoGuardUsed,
+    pieces:v.pieces,blocked:v.blocked,passes:v.passes,...(v.followUp?{followUp:v.followUp}:{}),...(v.autoGuardUsed?{autoGuardUsed:v.autoGuardUsed}:{}),
   }
 }
 
@@ -72,7 +74,7 @@ export function afterAction(game:Match,seat:Side):AfterAction {
     // At this boundary any reactions, cards and paid abilities have already
     // been deducted. A player can have spent CP after their own last pass.
     const end=game.at(r.end-1,'spectator')
-    const cp=end.players[seat].cp
+    const cp=required(end.players[seat],'seat').cp
     const final=r.end===game.length
     const {saved,excess}=bankForecast(pack,r.round,cp)
     let lastPass:number|undefined
@@ -80,6 +82,7 @@ export function afterAction(game:Match,seat:Side):AfterAction {
       const v=game.at(revision,'spectator')
       if(v.decision!==seat||v.activation||v.pending)continue
       const event=game.events(revision+1,revision)[0]
+      if(!event)continue
       const skip=event.kind==='pass'
       if(skip&&!v.followUp)lastPass=revision
       if(!skip&&event.kind!=='activate')continue
@@ -91,7 +94,7 @@ export function afterAction(game:Match,seat:Side):AfterAction {
         for(let n=revision+1;n<r.end;n++){
           const before=game.at(n,'spectator')
           if(!before.activation)break
-          if(before.decision===seat)played.push(game.events(n+1,n)[0])
+          if(before.decision===seat)played.push(required(game.events(n+1,n)[0],'decision event'))
         }
       }
       const targets=v.pieces.filter(p=>p.owner!==seat)
@@ -104,14 +107,14 @@ export function afterAction(game:Match,seat:Side):AfterAction {
         const start=issue(pack,base,activate)
         const orders=legal(pack,start)
         const from=unit.cell
-        const name=cards[unit.card].name+' at '+tile(from)
+        const name=cardById(cards,unit.card).name+' at '+tile(from)
         const action=played.map(e=>e.kind==='move'?'moved to '+tile(e.cell!):
           e.kind==='attack'?'fired on '+tile(e.cell!):e.kind==='guard'?'guarded':
           e.kind==='ability'?'used an ability':'').filter(Boolean)
         const recorded=skip?'Seat '+seat+(v.followUp?' skipped the follow-up order.':rules.turns==='full'?' ended the turn.':' passed.'):
           name+' '+(action.join(' and ')||'finished without an order')+'.'
         const common={revision,round:v.round,from,recorded}
-        if(mobile(cards[unit.card])&&!sites.includes(from)){
+        if(mobile(cardById(cards,unit.card))&&!sites.includes(from)){
           for(const cell of sites){
             const relay=map.tiles[cell]==='relay'
             if(rules.elimination&&(!relay||final))continue
@@ -125,7 +128,7 @@ export function afterAction(game:Match,seat:Side):AfterAction {
               row?.owner?85:70)
           }
         }
-        if(skip&&cards[unit.card].effect==='generate'&&excess&&!final){
+        if(skip&&cardById(cards,unit.card).effect==='generate'&&excess&&!final){
           const create=orders.find(o=>o.kind==='ability')
           if(create)offer({...common,kind:'support',cell:create.cell!,
             proposed:'Use '+name+' to build at '+tile(create.cell!)+' for 1 CP.',
@@ -146,11 +149,11 @@ export function afterAction(game:Match,seat:Side):AfterAction {
           if(!attack)continue
           const damage=attack.damage!
           const splash=v.pieces.find(p=>p.id===attack.secondary)?.cell
-          const holder=!rules.elimination&&sites.includes(cell)&&mobile(cards[target.card])
+          const holder=!rules.elimination&&sites.includes(cell)&&mobile(cardById(cards,target.card))
           const lethal=target.hp<=damage
           const sequence=move!==undefined?'Move '+name+' to '+tile(move)+', then fire on ':
             brace?'Brace '+name+', then fire on ':'Use '+name+' to fire on '
-          offer({...common,kind:'attack',cell,move,brace,damage,splash,
+          offer({...common,kind:'attack',cell,...(move===undefined?{}:{move}),brace,damage,...(splash===undefined?{}:{splash}),
             proposed:sequence+tile(cell)+(splash!==undefined?' with splash at '+tile(splash):'')+'.',
             effect:damage+' damage before reactions against '+target.hp+' HP.'+
               (lethal?' A defeat was possible.':'')+(holder?' A site was at stake.':'')+

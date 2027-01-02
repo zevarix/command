@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import {test,expect,type Page} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -14,12 +15,7 @@ async function menu(p:Page,key:string){
 }
 async function launch(p:Page){
  await p.context().setOffline(true)
- await p.addInitScript(()=>{
-  const orig=HTMLCanvasElement.prototype.getContext
-  HTMLCanvasElement.prototype.getContext=function(this:HTMLCanvasElement,id:string,...args:unknown[]){
-    return id==='webgl2'?null:Reflect.apply(orig,this,[id,...args])
-  } as typeof orig
- })
+ await p.addInitScript(withoutWebGL2)
  await p.goto(file+'?seed=275')
  await p.locator('[data-hand="1"]').click()
  await tile(p,3).press('Enter')

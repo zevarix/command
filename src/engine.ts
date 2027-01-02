@@ -1,3 +1,5 @@
+import { cardById } from './rules/cards'
+import { required } from './required'
 import type { Action, Cell, Decision, Event, Observation, Pack, Piece, Player, Seat, State } from './types'
 import { Choices, mobile, pieceById } from './rules/choices'
 import { eliminationResult } from './rules/elimination'
@@ -25,7 +27,7 @@ export function observe(pack: Pack, state: State, seat: Seat): Observation {
   const view: Observation = {
     self: seat, players, revision, round, first, active, decision, passes,
     pieces: pieces.map(p => ({ ...p })), blocked: blocked.slice(),
-    hand: Object.hasOwn(state.players, seat) ? state.players[seat].hand.slice() : [],
+    hand: Object.hasOwn(state.players, seat) ? required(state.players[seat], 'player').hand.slice() : [],
     legal: seat === decision ? legal(pack, state) : [],
   }
   if (state.followUp) view.followUp = true
@@ -74,7 +76,7 @@ class Transition {
   }
 
   private name(p: Piece) {
-    return this.pack.cards[p.card].name
+    return cardById(this.pack.cards, p.card).name
   }
 
   private coordinate(cell: Cell) {
@@ -84,7 +86,7 @@ class Transition {
 
   run(action: Action) {
     const s = this.state
-    const player = s.players[s.decision]
+    const player = required(s.players[s.decision], 'deciding player')
     const { kind, cell, piece, target } = action
     switch (kind) {
       case 'pass':
@@ -211,14 +213,14 @@ class Transition {
   }
 
   private pay(player: Player, id: string) {
-    const def = this.pack.cards[id]
+    const def = cardById(this.pack.cards, id)
     player.cp -= def.cost
     player.hand.splice(player.hand.indexOf(id), 1)
     if (def.type === 'tactic') player.discard.push(id)
   }
 
   private place(player: Player, card: string, cell: Cell) {
-    const def = this.pack.cards[card]
+    const def = cardById(this.pack.cards, card)
     const piece: Piece = {
       id: 'p' + this.state.revision, owner: player.id, card, cell, hp: def.hp, ready: false,
     }
@@ -232,12 +234,12 @@ class Transition {
 
   private heal(piece: Piece) {
     const previous = piece.hp
-    piece.hp = Math.min(previous + 2, this.pack.cards[piece.card].hp)
+    piece.hp = Math.min(previous + 2, cardById(this.pack.cards, piece.card).hp)
     this.log('heal', this.name(piece) + ' recovers ' + (piece.hp - previous) + ' HP', piece.cell)
   }
 
   private tactic(player: Player, action: Action) {
-    const def = this.pack.cards[action.card!]
+    const def = cardById(this.pack.cards, action.card!)
     const cell = action.cell!
     this.log('tactic', player.id + ' plays ' + def.name + ' at ' + this.coordinate(cell), cell)
     switch (def.effect) {
@@ -252,15 +254,17 @@ class Transition {
 
   private ability(p: Piece, action: Action) {
     const s = this.state
-    const def = this.pack.cards[p.card]
+    const def = cardById(this.pack.cards, p.card)
     const target = action.target ? pieceById(s, action.target) : undefined
     this.log('ability', this.name(p) + ' · ' + action.label + (target ? ' · ' + this.name(target) : ''), action.cell)
     switch (def.effect) {
-      case 'generate':
+      case 'generate': {
+        const owner = required(s.players[p.owner], 'token owner')
         p.charges = p.charges! - 1
-        s.players[p.owner].cp--
-        this.place(s.players[p.owner], def.creates!, action.cell!)
+        owner.cp--
+        this.place(owner, def.creates!, action.cell!)
         break
+      }
       case 'protect': target!.guard = true; break
       case 'mark': target!.marked = p.owner; break
       case 'repair': this.heal(target!); break
@@ -275,14 +279,14 @@ class Transition {
     const attacker = pieceById(s, pending.attacker)
     const target = pieceById(s, pending.target)
     const secondary = pending.secondary && pieceById(s, pending.secondary)
-    const effect = this.pack.cards[attacker.card].effect
+    const effect = cardById(this.pack.cards, attacker.card).effect
     delete s.pending
     delete attacker.module
     delete target.guard
     if (target.marked === attacker.owner) delete target.marked
     this.hit(target, damage)
     if (target.hp > 0) {
-      if (effect === 'slow' && mobile(this.pack.cards[target.card])) {
+      if (effect === 'slow' && mobile(cardById(this.pack.cards, target.card))) {
         target.slowed = true
         this.log('status', this.name(target) + ' slowed', target.cell)
       }
@@ -304,7 +308,7 @@ class Transition {
     this.log('damage', this.name(p) + ' loses ' + lost + ' HP', p.cell)
     if (p.hp > 0) return
     this.state.pieces = this.state.pieces.filter(other => other !== p)
-    if (this.pack.cards[p.card].type !== 'token') this.state.players[p.owner].discard.push(p.card)
+    if (cardById(this.pack.cards, p.card).type !== 'token') required(this.state.players[p.owner], 'piece owner').discard.push(p.card)
     this.log('defeat', this.name(p) + ' defeated', p.cell)
     const { rules } = this.pack
     const s = this.state
@@ -324,13 +328,14 @@ class Transition {
       delete p.module
       delete p.marked
       const tile = map.tiles[p.cell]
-      if (!mobile(cards[p.card]) || (tile !== 'relay' && tile !== 'objective')) continue
+      if (!mobile(cardById(cards, p.card)) || (tile !== 'relay' && tile !== 'objective')) continue
       if (tile === 'relay') relay.add(p.owner)
       if (rules.elimination) continue
-      s.players[p.owner].vp++
+      required(s.players[p.owner], 'piece owner').vp++
       this.log('score', p.owner + ' scores at ' + this.coordinate(p.cell), p.cell)
     }
     const [a, b] = players
+    if (!a || !b) throw Error('Missing round participants')
     const reachedGoal = Math.max(a.vp, b.vp) >= rules.goal
     if (rules.elimination) {
       const result = eliminationResult(this.pack, s)

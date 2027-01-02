@@ -5,13 +5,15 @@ import {resolve,sep} from 'node:path'
 const root=resolve('artifacts/pages-site')
 const audioFiles=['audio/array.mp3','audio/burn.mp3','audio/effects.mp3']
 
-test('Pages and the portable edition contain the same three audio files',async()=>{
+test('Pages and the portable edition contain the same three audio files',()=>{
   const files=readdirSync(resolve(root,'audio')).map(name=>'audio/'+name).sort()
   expect(files).toEqual(audioFiles)
   const html=readFileSync('dist/Command.html','utf8')
-  const payload=html.match(/globalThis\.cmdAudio=(\{[^<]*\})<\/script>/)
+  const payload=/globalThis\.cmdAudio=(\{[^<]*\})<\/script>/.exec(html)
   expect(!!payload,'Portable audio map').toBe(true)
-  const audio:Record<string,string>=JSON.parse(payload![1])
+  if(!payload?.[1]) throw Error('Missing portable audio map')
+  const audio:unknown=JSON.parse(payload[1])
+  if(!audio||typeof audio!=='object'||Array.isArray(audio)) throw Error('Invalid portable audio map')
   expect(Object.keys(audio).sort()).toEqual(audioFiles.map(path=>'./'+path))
   let total=0
   for(const path of audioFiles){
@@ -20,7 +22,7 @@ test('Pages and the portable edition contain the same three audio files',async()
     total+=source.length
     // Compare bytes without dumping large base64 payloads in failure reports.
     expect(readFileSync(resolve(root,path)).equals(source),'Pages '+path).toBe(true)
-    expect(audio['./'+path]==='data:audio/mpeg;base64,'+source.toString('base64'),'Portable '+path).toBe(true)
+    expect(Reflect.get(audio,'./'+path)==='data:audio/mpeg;base64,'+source.toString('base64'),'Portable '+path).toBe(true)
   }
   expect(total).toBeLessThanOrEqual(6*1024*1024)
 })
@@ -35,7 +37,7 @@ test('Pages loads at the project subpath, shows its revision and waits for audio
   page.on('pageerror',e=>errors.push(e.message))
   // Fulfill the exact published paths locally. No request reaches GitHub during tests.
   await page.route('**/*',async route=>{
-    const url=route.request().url().split('?')[0]
+    const url=route.request().url().replace(/\?.*$/,'')
     const file=url===site?'index.html':url.slice(site.length)
     if(!url.startsWith(site)||!files.has(file)){
       errors.push(url)
@@ -55,7 +57,8 @@ test('Pages loads at the project subpath, shows its revision and waits for audio
   })))
   await page.reload()
   await expect(page.locator('.tile')).toHaveCount(49)
-  const revision=process.env.GITHUB_SHA||'local'
+  const sha=process.env['GITHUB_SHA']
+  const revision=sha===undefined||sha==='' ? 'local' : sha
   await expect(page.locator('meta[name="command-revision"]')).toHaveAttribute('content',revision)
   await page.locator('[data-do=menu]').click()
   await expect(page.locator('#panel')).toContainText('Web build '+revision.slice(0,7))
@@ -81,7 +84,7 @@ test('Pages loads at the project subpath, shows its revision and waits for audio
 test('A shared trial link opens setup once and leaves an existing match playable',async({page})=>{
   const site='https://zevarix.github.io/command/'
   await page.route('**/*',async route=>{
-    const url=route.request().url().split('?')[0]
+    const url=route.request().url().replace(/\?.*$/,'')
     const file=url===site?'index.html':url.slice(site.length)
     if(!url.startsWith(site))return route.abort()
     await route.fulfill({path:resolve(root,file)})

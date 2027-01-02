@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { choose } from '../src/bot'
@@ -12,7 +13,8 @@ function season() {
     { id: 'north', pool: 'human' }, { id: 'south', pool: 'human' }, { id: 'east', pool: 'human' },
     { id: 'cadet', pool: 'ai' }, { id: 'tactical', pool: 'ai' },
   ], () => time)
-  const [a, b, c, t, u] = ['north', 'south', 'east', 'cadet', 'tactical'].map(id => league.seat(id))
+  const a=league.seat('north'), b=league.seat('south'), c=league.seat('east')
+ const t=league.seat('cadet'), u=league.seat('tactical')
   return { league, a, b, c, t, u, advance: (delta: number) => { time += delta; league.tick() } }
 }
 
@@ -34,7 +36,7 @@ function play(seat: Seat, pass = false) {
   return decision
 }
 
-test('ranked tickets accept only verified, distinct accounts on a pinned rules and pack build', () => {
+void test('ranked tickets accept only verified, distinct accounts on a pinned rules and pack build', () => {
   const { league, a, b, t } = season()
   assert.throws(() => league.seat('guest'))
   assert.throws(() => new Competition([{ id: 'double', pool: 'human' }, { id: 'double', pool: 'ai' }]))
@@ -62,14 +64,14 @@ test('ranked tickets accept only verified, distinct accounts on a pinned rules a
   } finally { pack.rules.goal = original }
 })
 
-test('only engine orders advance a human duel and its verified draw counts once', () => {
+void test('only engine orders advance a human duel and its verified draw counts once', () => {
   const { league, a, b } = season()
   a.join(lock)
   b.join(lock)
   const first = owner(a, b)
   const { view, match } = read(first)
   const other = first === a ? b : a
-  const order = { match, revision: view.revision, leg: 1, action: view.legal[0].id }
+  const order = { match, revision: view.revision, leg: 1, action: fixtureAt(view.legal, 0).id }
   assert.throws(() => other.order(order))
   assert.throws(() => first.order({ ...order, action: 'invented' }))
   const forged = { ...order, winner: 'A' }
@@ -79,11 +81,11 @@ test('only engine orders advance a human duel and its verified draw counts once'
   assert.throws(() => first.order(opened))
   while (a.read().status === 'playing') play(owner(a, b), true)
   assert.throws(() => first.order(opened))
-  const [result] = league.results('human')
+  const result=fixtureAt(league.results('human'),0)
   assert.equal(result.scoreA, .5)
   assert.equal(result.counted, true)
-  assert.equal(result.results[0].reason, 'completed')
-  const game = Match.load(pack, league.review(match).legs[0].tape)
+  assert.equal(fixtureAt(result.results, 0).reason, 'completed')
+  const game = Match.load(pack, fixtureAt(league.review(match).legs, 0).tape)
   assert.equal(game.result?.winner, null)
   assert.ok(league.standings('human').every(r => r.rating === 1500 && r.played === Number(r.id !== 'east')))
   assert.ok(league.standings('ai').every(r => r.played === 0))
@@ -92,7 +94,7 @@ test('only engine orders advance a human duel and its verified draw counts once'
   assert.equal(a.read().status, 'waiting') // no repeated opponents this season
 })
 
-test('AI swaps seats on the same shuffle. Both games replay and settle as one series', () => {
+void test('AI swaps seats on the same shuffle. Both games replay and settle as one series', () => {
   const { league, t, u } = season()
   t.join(lock)
   u.join(lock)
@@ -103,20 +105,20 @@ test('AI swaps seats on the same shuffle. Both games replay and settle as one se
   assert.throws(() => owner(t, u).order(old), /active leg/)
   while (t.read().status === 'playing') play(owner(t, u))
   const record = league.review(match)
-  const [left, right] = record.legs
+  const left=fixtureAt(record.legs,0),right=fixtureAt(record.legs,1)
   assert.equal(left.players.A, right.players.B)
   assert.deepEqual(left.tape, right.tape)
-  assert.equal(league.results('ai')[0].scoreA, .5)
+  assert.equal(fixtureAt(league.results('ai'), 0).scoreA, .5)
   assert.ok(league.standings('ai').every(r => r.played === 1))
   assert.ok(league.standings('human').every(r => r.played === 0))
   assert.throws(() => t.join(lock), /eligible/)
   assert.deepEqual(league.review(match), record)
-  record.legs[0].tape.steps.length = 0
-  assert.ok(league.review(match).legs[0].tape.steps.length > 0)
+  fixtureAt(record.legs, 0).tape.steps.length = 0
+  assert.ok(fixtureAt(league.review(match).legs, 0).tape.steps.length > 0)
   assert.doesNotMatch(JSON.stringify(league.results('ai')), /seed|command|steps|hand|pile/)
 })
 
-test('reconnecting restores a seat without extending the clock. The idle ruling is final at the deadline', () => {
+void test('reconnecting restores a seat without extending the clock. The idle ruling is final at the deadline', () => {
   const { league, a, b, advance } = season()
   a.join(lock)
   b.join(lock)
@@ -138,7 +140,7 @@ test('reconnecting restores a seat without extending the clock. The idle ruling 
   assert.deepEqual(league.review(match).verdict.results[0], { winner: late === a ? 'south' : 'north', reason: 'idle' })
 })
 
-test('disconnect decisions replay. Appeals hold ratings and removing a result recalculates later scores', () => {
+void test('disconnect decisions replay. Appeals hold ratings and removing a result recalculates later scores', () => {
   const { league, a, b, c, advance } = season()
   a.join(lock)
   b.join(lock)
@@ -148,7 +150,7 @@ test('disconnect decisions replay. Appeals hold ratings and removing a result re
   assert.throws(() => league.connection('north', match, 1, true))
   const saved = league.review(match)
   assert.deepEqual(saved.verdict.results, [{ winner: 'south', reason: 'disconnect' }])
-  assert.equal(league.standings('human')[0].rating, 1512)
+  assert.equal(fixtureAt(league.standings('human'), 0).rating, 1512)
   b.join(lock)
   c.join(lock)
   const next = read(c).match
@@ -168,10 +170,10 @@ test('disconnect decisions replay. Appeals hold ratings and removing a result re
   b.dispute(next, 'integrity')
   assert.ok(league.standings('human').every(r => r.played === 0))
   league.rule(next, 'confirm')
-  assert.equal(league.standings('human')[0].rating, 1512)
+  assert.equal(fixtureAt(league.standings('human'), 0).rating, 1512)
 })
 
-test('repeated drops forfeit a series, simultaneous expiry leaves both ratings unchanged', () => {
+void test('repeated drops forfeit a series, simultaneous expiry leaves both ratings unchanged', () => {
   const { league, a, b, t, u, advance } = season()
   a.join(lock)
   b.join(lock)
@@ -181,18 +183,18 @@ test('repeated drops forfeit a series, simultaneous expiry leaves both ratings u
     league.connection('north', match, 1, true)
   }
   league.connection('north', match, 1, false)
-  assert.equal(league.review(match).verdict.results[0].winner, 'south')
+  assert.equal(fixtureAt(league.review(match).verdict.results, 0).winner, 'south')
   t.join(lock)
   u.join(lock)
   const pair = read(t).match
   league.connection('cadet', pair, 1, false)
   league.connection('tactical', pair, 1, false)
   advance(20_000)
-  assert.equal(league.review(pair).verdict.results[0].reason, 'no contest')
+  assert.equal(fixtureAt(league.review(pair).verdict.results, 0).reason, 'no contest')
   assert.ok(league.standings('ai').every(r => r.played === 0))
 })
 
-test('a missing or altered accepted order fails adjudication, even with a legal terminal tape', () => {
+void test('a missing or altered accepted order fails adjudication, even with a legal terminal tape', () => {
   const leg = new Leg(qualifiedPack(), 7, { A: 'one', B: 'two' }, 0, 90_000)
   while (!leg.game.result) {
     const { decision, revision, legal } = leg.game.view()
@@ -205,10 +207,10 @@ test('a missing or altered accepted order fails adjudication, even with a legal 
   assert.throws(() => leg.audit(100), /Adjudication/)
 })
 
-test('placement ends after three distinct counted series, with bounded rosters and monotonic time', () => {
+void test('placement ends after three distinct counted series, with bounded rosters and monotonic time', () => {
   const ids = ['north', 'east', 'south', 'west']
   const roster = ids.map(id => ({ id, pool: 'human' as const }))
-  assert.throws(() => new Competition(Array(9).fill(roster[0])), /full/)
+  assert.throws(() => new Competition(Array.from({length:9},()=>fixtureAt(roster,0))), /full/)
   let time = 0
   const league = new Competition(roster, () => time)
   const first = league.seat('north')
@@ -219,8 +221,8 @@ test('placement ends after three distinct counted series, with bounded rosters a
     time += 20_000
     league.tick()
   }
-  assert.equal(league.standings('human')[0].id, 'north')
-  assert.equal(league.standings('human')[0].provisional, false)
+  assert.equal(fixtureAt(league.standings('human'), 0).id, 'north')
+  assert.equal(fixtureAt(league.standings('human'), 0).provisional, false)
   assert.equal(league.standings('human').reduce((sum, r) => r.rating + sum, 0), 6000)
   assert.throws(() => first.join(lock), /eligible/)
   time--

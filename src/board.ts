@@ -1,3 +1,5 @@
+import { required } from './required'
+import { cardById } from './rules/cards'
 import * as T from 'three'
 import type { Action, Observation, Pack, Piece } from './types'
 import { paths } from './geometry'
@@ -5,6 +7,10 @@ import { miniature } from './scene/figures'
 import { Rig, type CameraAction, type Projection } from './scene/rig'
 import { Signals, segment, stroke } from './scene/signals'
 import { arena, center, halo } from './scene/terrain'
+
+function isMesh(object: T.Object3D): object is T.Mesh {
+  return object instanceof T.Mesh
+}
 
 type Transition = (time: number) => void
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -89,7 +95,7 @@ export class Board {
 
   update(view: Observation, selected: number | null, targets: Action[], hover: number | null, implicit = false, threats?: ReadonlyMap<number,'now'|'next'>) {
     if (view !== this.view) {
-      if (!this.view || view.revision !== this.view.revision || this.changedPieces(view)) {
+      if (view.revision !== this.view?.revision || this.changedPieces(view)) {
         this.synchronize(view, implicit)
       }
       this.view = view
@@ -102,7 +108,7 @@ export class Board {
     const previous = this.view?.pieces ?? []
     return previous.length !== next.pieces.length || previous.some((p, i) => {
       const q = next.pieces[i]
-      return q.id !== p.id || q.card !== p.card || q.owner !== p.owner || q.cell !== p.cell || q.hp !== p.hp || q.facing !== p.facing
+      return q?.id !== p.id || q.card !== p.card || q.owner !== p.owner || q.cell !== p.cell || q.hp !== p.hp || q.facing !== p.facing
     })
   }
 
@@ -116,8 +122,8 @@ export class Board {
     const key = p.owner + '-' + p.card
     let template = this.models.get(key)
     if (!template) {
-      template = miniature(this.pack.cards[p.card], p.owner, !!this.pack.presentation)
-      template.userData.model = key
+      template = miniature(cardById(this.pack.cards, p.card), p.owner, !!this.pack.presentation)
+      template.userData['model'] = key
       this.models.set(key, template)
     }
     const group = template.clone()
@@ -133,7 +139,7 @@ export class Board {
     this.effects.clear()
     for (const [id, actor] of this.actors) {
       const p = view.pieces.find(piece => piece.id === id)
-      if (!p || actor.userData.model !== p.owner + '-' + p.card) {
+      if (!p || actor.userData['model'] !== p.owner + '-' + p.card) {
         this.actors.delete(id)
         this.scene.remove(actor)
       }
@@ -146,7 +152,7 @@ export class Board {
       const dest = this.position(p.cell)
       actor.position.copy(dest)
       actor.scale.setScalar(1)
-      actor.userData.cell = p.cell
+      actor.userData['cell'] = p.cell
       actor.rotation.y = p.facing ? {N:Math.PI,E:Math.PI/2,S:0,W:-Math.PI/2}[p.facing] : (p.owner==='A'?Math.PI:0)+.48
       if (!animate) continue
       const prev = old.pieces.find(q => q.id === p.id)
@@ -159,7 +165,7 @@ export class Board {
         const action = old.legal.find(a => a.kind === 'move' && a.piece === p.id && a.cell === p.cell)
         // Spectators do not receive the other seat's legal choices. Reconstruct
         // the public route from the same geometry used for movement enumeration.
-        const card = this.pack.cards[p.card]
+        const card = cardById(this.pack.cards, p.card)
         const steps = action?.path ?? paths(this.pack.map,
           [...old.blocked, ...old.pieces.map(q => q.cell)], prev.cell, card.mov, card.effect === 'hover',
         ).get(p.cell)
@@ -168,7 +174,7 @@ export class Board {
         this.animations.push(t => {
           const at = ease(t) * (path.length - 1)
           const i = Math.min(Math.floor(at), path.length - 2)
-          actor.position.lerpVectors(path[i], path[i + 1], at - i)
+          actor.position.lerpVectors(required(path[i], 'movement origin'), required(path[i + 1], 'movement destination'), at - i)
           actor.position.y += .17 * Math.sin(t * Math.PI)
         })
       }
@@ -213,8 +219,9 @@ export class Board {
     this.pickable.length = 0
     for (const model of [...this.ground.picks, ...this.actors.values()]) {
       model.traverseVisible(child => {
-        if (child instanceof T.Mesh && !child.material.transparent) {
-          child.userData.cell = model.userData.cell
+        if (isMesh(child) && (Array.isArray(child.material) || !child.material.transparent)) {
+          const cell:unknown = model.userData['cell']
+          child.userData['cell'] = cell
           this.pickable.push(child)
         }
       })
@@ -251,18 +258,20 @@ export class Board {
     cancelAnimationFrame(this.frame)
     this.rig.destroy()
     const buffers = new Set<T.BufferGeometry>()
-    const materials = new Set<T.MeshBasicMaterial | T.MeshPhongMaterial>()
+    const materials = new Set<T.Material>()
     for (const root of [this.scene, this.indicators.templates, ...this.models.values(), this.hit, this.repair, this.beam]) {
       root.traverse(object => {
-        if (object instanceof T.Mesh) {
+        if (isMesh(object)) {
           buffers.add(object.geometry)
-          materials.add(object.material)
+          if (Array.isArray(object.material)) {
+            for (const material of object.material) materials.add(material)
+          } else materials.add(object.material)
         } else if (object instanceof T.DirectionalLight) object.shadow.dispose()
       })
     }
     for (const geometry of buffers) geometry.dispose()
     for (const material of materials) {
-      material.map?.dispose()
+      if ('map' in material && material.map instanceof T.Texture) material.map.dispose()
       material.dispose()
     }
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.redrawScene)

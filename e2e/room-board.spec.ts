@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import { expect, test, type Page } from '@playwright/test'
 import { startHost } from '../src/connected/host'
 
@@ -87,14 +88,7 @@ test('Relay Station stays playable when WebGL is absent or lost during deploymen
   const b = await browser.newPage({viewport:{width:320,height:680},hasTouch:true})
   const errors: string[] = []
   try {
-    await b.addInitScript(()=>{
-      const get = HTMLCanvasElement.prototype.getContext
-      Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-        value:function(id:string,...args:unknown[]) {
-          return id === 'webgl2' ? null : Reflect.apply(get,this,[id,...args])
-        }
-      })
-    })
+    await b.addInitScript(withoutWebGL2)
     for (const p of [a,b]) {
       p.on('pageerror', e => errors.push(e.message))
       await queue(p,host.origin)

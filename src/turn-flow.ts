@@ -1,10 +1,11 @@
+import {required} from './required'
 import { $,esc,icon } from './ui'
 import type {Observation,Event,Seat} from './types'
 import type {Modes} from './autosave'
 import type {Match} from './replay'
 import './turn-flow.css'
 
-type Situation={planned?:number;turns?:'full'|'reinforce';elimination?:boolean;modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number;card?:boolean;deploy?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
+interface Situation{planned?:number|undefined;turns?:'full'|'reinforce'|undefined;elimination?:boolean|undefined;modes:Modes;hidden:boolean;practice:boolean;replay:boolean;previewAP?:number|undefined;card?:boolean;deploy?:boolean;playable?:boolean;game?:Match;facing?:boolean;last?:Event[]}
 // Preserve the reason for the last handoff after a quick AI reply and on
 // reload. Use public frames only. A defender's reaction is part of the
 // attacker's turn, so follow the active seat rather than the decision seat.
@@ -63,11 +64,11 @@ export function turnFlow(v:Observation,s:Situation){
    has('pass')?last+(s.game?.at(v.revision-1,'spectator').followUp?' skipped':' passed'):has('face')?last+' turned':
    has('finish')?last+' finished':events.length?last+' spent last AP':''
   const endRound=s.elimination?'End round':'End round to score'
-  const passOnly=me&&v.legal.length===1&&v.legal[0].kind==='pass'
+  const passOnly=me&&v.legal.length===1&&v.legal[0]?.kind==='pass'
   const prior=!full&&!v.followUp&&me&&!duo&&s.game&&!has('round')?handoff(s.game,v.decision):''
   why=did||'Choose an order'
   if(full){
-   why=!me?'Full Command':s.playable?(s.deploy?'Deploy · Keep turn':'Play · Keep turn'):passOnly?'No orders left':ready+' ready · '+v.players[v.decision].cp+' CP'
+   why=!me?'Full Command':s.playable?(s.deploy?'Deploy · Keep turn':'Play · Keep turn'):passOnly?'No orders left':ready+' ready · '+required(v.players[v.decision],'active seat').cp+' CP'
    next=!me?'Issuing orders':passOnly?(v.passes?'End turn · Score':'End turn'):s.playable?'More orders':'Full Command'
    if(passOnly&&v.passes&&s.elimination)next='End turn · Check'
   }else if(v.followUp){
@@ -93,10 +94,10 @@ export function turnFlow(v:Observation,s:Situation){
   why=s.planned?s.planned+' queued':'Choose orders'
   next=unit?unit.ap+' AP · Preview':s.planned?'Review to commit':'Preview only'
  }
- bar.dataset.phase=phase
+ bar.dataset['phase']=phase
  bar.hidden=['replay','finished','practice','handoff'].includes(phase)
  bar.className=v.decision+(symbol==='deploy'?' deploying':'')
  const dots=count?'<i aria-hidden="true">'+Array.from({length:Math.min(count,2)},()=>'<em></em>').join('')+'</i>':''
  const view=`<b>${icon(symbol)}${esc(now)}</b><span>${dots}${esc(why)}</span>${next?icon('right')+'<strong>'+esc(next)+'</strong>':''}`
- if(view!==bar.dataset.content){bar.innerHTML=view;bar.dataset.content=view}
+ if(view!==bar.dataset['content']){bar.innerHTML=view;bar.dataset['content']=view}
 }

@@ -1,3 +1,4 @@
+import { fixtureAt, jsonRoundTrip } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {capture,cloudbreak,matchPack,openRecording,resolveSave,restore} from '../src/autosave'
@@ -11,14 +12,13 @@ import {pack,setup} from '../src/pack'
 import {Match,type Transcript} from '../src/replay'
 import {second} from '../src/second-pack'
 import {makeSlot,openSlot,parseEntry} from '../src/shelf'
-import type {Pack,Piece,State} from '../src/types'
+import type {Piece,State} from '../src/types'
 import {hasDeployed,skirmishMission,skirmishPack,victoryOptions,type VictoryOptions} from '../src/victory'
 import relay from './fixtures/relay-07.json' with {type:'json'}
 
 const rules:VictoryOptions = {mode:'elimination',goal:8,rounds:20}
 const battle = skirmishPack(pack,rules)
 const modes = {A:'human',B:'standard'} as const
-const clone = <T>(value:T):T => JSON.parse(JSON.stringify(value))
 
 function finish(game:Match) {
   const content = game.contentPack()
@@ -32,10 +32,10 @@ function finish(game:Match) {
 
 function checkReplay(game:Match) {
   const tape = game.exportPrivate()
-  assert.deepEqual(openRecording(clone(tape)).exportPrivate(),tape)
+  assert.deepEqual(openRecording(jsonRoundTrip(tape)).exportPrivate(),tape)
   const branch = game.fork(Math.floor(game.length / 2))
   const session = {game:branch,modes,original:game}
-  const save = clone(capture(session))
+  const save = jsonRoundTrip(capture(session))
   const resumed = restore(resolveSave(save),save)
   assert.equal(resumed.game.id,branch.id)
   assert.equal(resumed.original?.id,game.id)
@@ -47,7 +47,7 @@ function checkReplay(game:Match) {
   assert.deepEqual(game.exportPrivate(),tape)
 }
 
-test('default and directional games retain their established replay identity',()=>{
+void test('default and directional games retain their established replay identity',()=>{
   for (const base of [pack,cloudbreak,directionalPack(pack),directionalPack(cloudbreak)]) {
     const options = victoryOptions(base)
     assert.equal(options.mode,'vp')
@@ -59,13 +59,13 @@ test('default and directional games retain their established replay identity',()
   assert.deepEqual(openRecording(relay as Transcript).exportPrivate(),relay)
 })
 
-test('a low VP target ends a real duel before the limit and branches with directional armor',()=>{
+void test('a low VP target ends a real duel before the limit and branches with directional armor',()=>{
   const variant = skirmishPack(directionalPack(pack),{mode:'vp',goal:1,rounds:20})
   const game = finish(new Match(variant,setup(2)))
   assert.equal(game.result?.reason,'Point goal')
   assert.ok(game.result?.winner)
   assert.ok(game.view().round < 20)
-  assert.equal(game.view().players[game.result.winner].vp,1)
+  assert.equal(fixtureAt(game.view().players, game.result.winner).vp,1)
   assert.ok(game.events().some(event=>event.kind==='face'))
   checkReplay(game)
   const short = skirmishPack(pack,{mode:'vp',goal:30,rounds:1})
@@ -74,14 +74,14 @@ test('a low VP target ends a real duel before the limit and branches with direct
   assert.equal(draw.view().round,1)
 })
 
-test('bots fight to elimination, then replay the winning orders without VP',()=>{
+void test('bots fight to elimination, then replay the winning orders without VP',()=>{
   for (const [variant,seed] of [[battle,7],[skirmishPack(cloudbreak,rules),2]] as const) {
     const game = finish(new Match(variant,setup(seed,Object.keys(variant.decks))))
     const view = game.view()
     assert.equal(game.result?.reason,'Elimination')
     assert.ok(game.result?.winner)
     assert.ok(view.round < rules.rounds)
-    assert.equal(view.players.A.vp + view.players.B.vp,0)
+    assert.equal(fixtureAt(view.players, 'A').vp + fixtureAt(view.players, 'B').vp,0)
     assert.ok(view.pieces.length && view.pieces.every(p=>p.owner===game.result!.winner))
     assert.ok(!game.events().some(event=>event.kind==='score'))
     assert.deepEqual(view.legal,[])
@@ -89,10 +89,10 @@ test('bots fight to elimination, then replay the winning orders without VP',()=>
   }
 })
 
-test('Last Light retains the roster, deal and board in a separate unranked skirmish',()=>{
+void test('Last Light retains the roster, deal and board in a separate unranked skirmish',()=>{
   const original = finish(beginMission(undefined,7))
   assert.equal(original.exportPrivate().rules,'command.duel.orbit.dock.000000000000.root@1')
-  assert.equal(openRecording(clone(original.exportPrivate())).id,original.id)
+  assert.equal(openRecording(jsonRoundTrip(original.exportPrivate())).id,original.id)
   const second = beginMission(original,8)
   for (const [mission,title] of [[original,'Last Light'],[second,'The Switchyard']] as const) {
     const base = mission.contentPack()
@@ -120,7 +120,7 @@ test('Last Light retains the roster, deal and board in a separate unranked skirm
   }
 })
 
-test('reject forged rules, out-of-range settings, workshop overrides and room variants',()=>{
+void test('reject forged rules, out-of-range settings, workshop overrides and room variants',()=>{
   for (const changes of [
     {mode:'campaign'}, {rounds:21}, {rounds:0}, {rounds:NaN}, {rounds:2.5},
     {goal:0}, {goal:31}, {goal:'8'}, {goal:Infinity}, {cap:5},
@@ -157,23 +157,23 @@ function pass(state:State) {
 const end = (state:State) => pass(pass(state))
 const scout = () => unit('A',24,'R02',2)
 
-test('empty opening and a single deployment cannot trigger elimination, relay income still applies',()=>{
+void test('empty opening and a single deployment cannot trigger elimination, relay income still applies',()=>{
   assert.equal(end(position()).outcome,undefined)
   const state = position(scout())
-  state.players.B.discard=['N02']
-  state.players.A.cp=0
+  fixtureAt(state.players, 'B').discard=['N02']
+  fixtureAt(state.players, 'A').cp=0
   const view = observe(battle,state,'B')
   assert.equal(hasDeployed(battle,view,'B'),false)
   assert.equal(hasDeployed(battle,view,'A'),true)
   const next = end(state)
   assert.equal(next.outcome,undefined)
-  assert.equal(next.players.A.cp,battle.rules.income+1)
-  assert.equal(next.players.A.vp,0)
+  assert.equal(fixtureAt(next.players, 'A').cp,battle.rules.income+1)
+  assert.equal(fixtureAt(next.players, 'A').vp,0)
 })
 
-test('reinforcements get a legal opportunity before a pass can concede the field',()=>{
+void test('reinforcements get a legal opportunity before a pass can concede the field',()=>{
   const state = position(scout())
-  const b = state.players.B
+  const b = fixtureAt(state.players,'B')
   b.discard=['S03']
   b.hand=['S01']
   b.cp=0
@@ -192,7 +192,7 @@ test('reinforcements get a legal opportunity before a pass can concede the field
   assert.deepEqual(end(state).outcome,{winner:'A',reason:'Elimination'})
 })
 
-test('the final round counts structures and tokens, then remaining HP, then draws',()=>{
+void test('the final round counts structures and tokens, then remaining HP, then draws',()=>{
   const limit = (...pieces:Piece[]) => end({...position(...pieces),round:rules.rounds}).outcome
   assert.deepEqual(limit(scout(),unit('B',20,'S05',1),unit('B',21,'T01',1)),{winner:'B',reason:'More pieces'})
   assert.deepEqual(limit(scout(),unit('B',20,'S05',1)),{winner:'A',reason:'More HP'})

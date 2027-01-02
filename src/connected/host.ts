@@ -54,7 +54,7 @@ export async function startHost(options:HostOptions & {port?:number; database?:s
   }
   function identity(req:IncomingMessage) {
     const found=(req.headers.cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookie+'='))
-    const bearer=found.length===1?found[0].slice(cookie.length+1):''
+    const bearer=found.length===1?(found[0]?.slice(cookie.length+1)??''):''
     // The local browser uses a random 32-byte cookie. Never accept the
     // internal identities issued to a trusted account adapter as cookies.
     return /^[A-Za-z0-9_-]{43}$/.test(bearer)?bearer:''
@@ -67,7 +67,9 @@ export async function startHost(options:HostOptions & {port?:number; database?:s
       throw new RoomError(404,'Unknown file.')
     let data:Buffer
     try{data=await readFile(join(root,name))}catch{throw new RoomError(404,'Build the clients before playing.')}
-    res.setHeader('Content-Type',mime[name.split('.').pop()!])
+    const type=mime[name.slice(name.lastIndexOf('.')+1)]
+    if (!type) throw new RoomError(404,'Unknown file.')
+    res.setHeader('Content-Type',type)
     if(!offline&&name==='index.html'){
       // The local lobby is served at /room/start. Keep static requests
       // outside the /room cookie path. Pages keeps its relative links.
@@ -82,7 +84,7 @@ export async function startHost(options:HostOptions & {port?:number; database?:s
     res.setHeader('Referrer-Policy','no-referrer')
     res.setHeader('Cross-Origin-Resource-Policy','same-origin')
     res.setHeader('Content-Security-Policy',policy)
-    if(req.headers.host!==origin.slice(7)||req.headersDistinct.host?.length!==1||
+    if(req.headers.host!==origin.slice(7)||req.headersDistinct['host']?.length!==1||
        req.headers.origin!==undefined&&req.headers.origin!==origin||
        req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))
       throw new RoomError(403,'Use this host directly.')
@@ -133,7 +135,10 @@ export async function startHost(options:HostOptions & {port?:number; database?:s
     let cmd:unknown
     try{
       const parts:Buffer[]=[]
-      for await(const chunk of req)parts.push(chunk)
+      for await(const chunk of req){
+        if (!Buffer.isBuffer(chunk)) throw Error('Invalid request bytes')
+        parts.push(chunk)
+      }
       cmd=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts)))
     }catch{throw new RoomError(400,'Invalid JSON.')}
     json(res,200,rooms.send(token,cmd))

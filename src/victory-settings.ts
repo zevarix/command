@@ -1,3 +1,4 @@
+import {required} from './required'
 import type { Observation, Pack } from './types'
 import { turnNames, type TurnMode, hasDeployed, victoryBase, victoryOptions, type VictoryOptions } from './victory'
 import { dialog, esc, icon } from './ui'
@@ -149,7 +150,7 @@ export function showVictory(pack: Pack, v: Observation) {
       <p>Tactical AI anticipates next round’s threats. After the match, swap sides to try the same deal.</p>`:''}
     <div>${['A','B'].map(seat=>{
       const army = forces(v,seat)
-      return `<b class="${seat}">Seat ${seat} · ${elimination ? army.count+' in play · '+army.hp+' HP' : v.players[seat].vp+' VP'}</b>`
+      return `<b class="${seat}">Seat ${seat} · ${elimination ? army.count+' in play · '+army.hp+' HP' : required(v.players[seat],'seat').vp+' VP'}</b>`
     }).join('')}</div>
   </section>`)
 }

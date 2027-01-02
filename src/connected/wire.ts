@@ -24,3 +24,26 @@ export interface RoomState {
   events?:Event[]
   reason?:string
 }
+
+// Responses come from the matching Command host. Reject malformed JSON
+// envelopes before handing their contents to the UI or local controller.
+export function fields(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function observation(value: unknown): value is Observation {
+  return fields(value) && typeof value['self'] === 'string' && typeof value['decision'] === 'string'
+    && Number.isSafeInteger(value['revision']) && fields(value['players'])
+    && Array.isArray(value['legal']) && Array.isArray(value['hand']) && Array.isArray(value['pieces'])
+}
+
+export function roomState(value: unknown): value is RoomState {
+  if (!fields(value) || typeof value['stamp'] !== 'string' || !Array.isArray(value['packs'])) return false
+  switch (value['phase']) {
+    case 'lobby': return true
+    case 'waiting': return typeof value['room'] === 'string'
+    case 'playing': case 'finished':
+      return typeof value['room'] === 'string' && observation(value['view'])
+    default: return false
+  }
+}

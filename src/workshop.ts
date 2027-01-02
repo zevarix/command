@@ -1,3 +1,4 @@
+import {required} from './required'
 import './workshop.css'
 import { $,dialog,esc,icon } from './ui'
 import { emblem } from './presentation'
@@ -16,10 +17,11 @@ export function readDraft(){
   const saved=localStorage.getItem(draftKey)
   if(saved)return checked(saved)
  }catch{/* Leave unreadable data intact until an explicit import or save. */}
+ return undefined
 }
 function starter():Manifest{
  const m=structuredClone(second)
- const suffix=crypto.getRandomValues(new Uint32Array(1))[0].toString(36)
+ const suffix=required(crypto.getRandomValues(new Uint32Array(1))[0],'random seed').toString(36)
  m.id='custom.sky-'+suffix
  m.title='Sky Patrol'
  return m
@@ -51,13 +53,13 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
   raw=localStorage.getItem(draftKey)
   if(raw)m=checked(raw)
  }catch{unreadable=true}
- let brush:Brush='cover',tab:Tab='map',cardId=Object.keys(m.cards)[0]
+ let brush:Brush='cover',tab:Tab='map',cardId=required(Object.keys(m.cards)[0],'first card')
  let dirty=!raw||unreadable
  const crews=()=>Object.keys(m.decks)
  const coords=(i:number)=>String.fromCharCode(65+i%m.map.width)+(1+Math.floor(i/m.map.width))
- const home=(i:number)=>['A','B'].find(k=>m.map.deployment[k].includes(i))
+ const home=(i:number)=>['A','B'].find(k=>m.map.deployment[k]?.includes(i))
  const tile=(i:number)=>{
-  const t=m.map.tiles[i],base=home(i)
+  const t=required(m.map.tiles[i],'map tile'),base=home(i)
   return `<button data-tile="${i}" class="paint-${t}" aria-label="${coords(i)} · ${tools[t]}${base?' · '+base+' home':''}"><small>${coords(i)}</small>${symbols[t]}${base?'<b>'+base+'</b>':''}</button>`
  }
  function grid(){
@@ -73,13 +75,13 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
     <div>${select('width','Columns',sizes,String(m.map.width))}${select('height','Rows',sizes,String(m.map.height))}</div>
     <p>Resizing resets terrain and home rows.</p>
     <div>${numberField('goal','Target VP',m.rules.goal,3,10)}${numberField('rounds','Rounds',m.rules.rounds,3,10)}</div>
-    ${crews().map((id,i)=>textField('crew.'+id,'Faction '+(i+1),m.factions[id],28)).join('')}
+    ${crews().map((id,i)=>textField('crew.'+id,'Faction '+(i+1),required(m.factions[id],'faction'),28)).join('')}
     ${select('theme','Music',{none:'Effects only',relay:'Relay Station'},m.audio??'none')}
    </div>
   </div>`
  }
  function card(){
-  const c=m.cards[cardId],side=c.faction==='neutral'?'neutral':c.faction===crews()[0]?'A':'B'
+  const c=required(m.cards[cardId],'edited card'),side=c.faction==='neutral'?'neutral':c.faction===crews()[0]?'A':'B'
   const mobile=c.type==='unit'||c.type==='token',created=c.effect==='cargo'||c.effect==='generate'
   const effects=mobile?UNIT_EFFECTS:c.type==='tactic'?TACTIC_EFFECTS:['generate']
   const tokens=Object.fromEntries(Object.values(m.cards).filter(t=>t.type==='token'&&t.faction===c.faction).map(t=>[t.id,t.name]))
@@ -100,14 +102,14 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
    </div></div>`
  }
  function budget(id:string){
-  const deck=m.decks[id]
-  return deck.length+' / 24 cards · '+deck.reduce((v,k)=>v+m.cards[k].cost,0)+' / 60 CP'
+  const deck=required(m.decks[id],'edited deck')
+  return deck.length+' / 24 cards · '+deck.reduce((v,k)=>v+required(m.cards[k],'deck card').cost,0)+' / 60 CP'
  }
  function decks(){
   return `<p>Each deck needs 4–24 cards, at least one unit and one more unit or structure. Use up to four copies per card.</p>
   <div class="bench-decks">${crews().map(id=>`<div><h3>${esc(m.factions[id])}</h3><strong data-cost="${id}">${budget(id)}</strong>
    ${Object.values(m.cards).filter(c=>c.type!=='token'&&(c.faction===id||c.faction==='neutral')).map(c=>
-    `<label><span>${esc(c.name)} <small>${c.cost} CP</small></span><input type="number" required data-field="copies.${id}.${c.id}" value="${m.decks[id].filter(k=>k===c.id).length}" min="0" max="4"></label>`).join('')}
+    `<label><span>${esc(c.name)} <small>${c.cost} CP</small></span><input type="number" required data-field="copies.${id}.${c.id}" value="${required(m.decks[id],'edited deck').filter(k=>k===c.id).length}" min="0" max="4"></label>`).join('')}
    </div>`).join('')}</div>`
  }
  function message(s:string,error=false){
@@ -141,20 +143,20 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
     if(file.size>MAX_MANIFEST_BYTES)throw Error('pack — File exceeds 256 KiB')
     const next=checked(await file.text())
     if(!input.isConnected)return
-    m=next;cardId=Object.keys(m.cards)[0];dirty=true;tab='map';render()
+    m=next;cardId=required(Object.keys(m.cards)[0],'first card');dirty=true;tab='map';render()
     message('Imported locally · Save draft to replace the saved copy')
    }catch(e){if(input.isConnected)message((e as Error).message,true)}
   }
  }
  function removeCopies(id:string,all=false){
   for(const [f,deck] of Object.entries(m.decks)){
-   const c=m.cards[id]
+   const c=required(m.cards[id],'edited card')
    if(all||c.type==='token'||(c.faction!==f&&c.faction!=='neutral'))m.decks[f]=deck.filter(k=>k!==id)
   }
  }
  function edit(e:Event){
   const input=e.target as HTMLInputElement
-  const key=input.dataset.field,v=input.value,n=Number(v)
+  const key=input.dataset['field'],v=input.value,n=Number(v)
   if(!key)return
   if(key==='choose'){cardId=v;render();return}
   if(input.type==='number'&&(!v||!input.validity.valid)){
@@ -162,7 +164,7 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
    return
   }
   dirty=true
-  const c=m.cards[cardId],map=m.map
+  const c=required(m.cards[cardId],'edited card'),map=m.map
   if(key==='width'||key==='height'){
    map[key]=n
    const {width:w,height:h}=map
@@ -173,10 +175,12 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
   }
   if(key==='goal'||key==='rounds')m.rules[key]=n
   else if(key==='title'||key==='mapName')m[key]=v
-  else if(key.startsWith('crew.'))m.factions[key.split('.')[1]]=v
+  else if(key.startsWith('crew.'))m.factions[key.slice('crew.'.length)]=v
   else if(key==='theme'){if(v==='relay')m.audio='relay';else delete m.audio}
   else if(key.startsWith('copies.')){
-   const [,f,id]=key.split('.'),deck=m.decks[f]
+   const [,f,id]=key.split('.')
+   if(!f||!id)return
+   const deck=required(m.decks[f],'edited deck')
    const diff=n-deck.filter(k=>k===id).length
    if(diff>0)deck.push(...Array<string>(diff).fill(id))
    else for(let i=diff;i<0;i++)deck.splice(deck.lastIndexOf(id),1)
@@ -186,10 +190,10 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
     c.type=v as typeof c.type
     const mobile=v==='unit'||v==='token'
     c.effect=mobile?'none':v==='tactic'?'heal':'generate'
-    c.cost=v==='token'?0:c.cost||1
-    c.hp=v==='tactic'?0:c.hp||3
+    c.cost=v==='token'?0:Math.max(1,c.cost)
+    c.hp=v==='tactic'?0:c.hp===0?3:c.hp
     if(v==='tactic')c.arm=0
-    for(const stat of ['atk','mov','rng'] as const)c[stat]=mobile?c[stat]||1:0
+    for(const stat of ['atk','mov','rng'] as const)c[stat]=mobile?Math.max(1,c[stat]):0
    }else if(key==='effect')c.effect=v as typeof c.effect
    else c.faction=v
    delete c.creates
@@ -217,9 +221,9 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
    const n=Number(index),map=m.map
    if(brush==='A'||brush==='B'){
     const old=home(n)
-    if(old)map.deployment[old]=map.deployment[old].filter(i=>i!==n)
+    if(old)map.deployment[old]=required(map.deployment[old],'deployment zone').filter(i=>i!==n)
     if(old!==brush){
-     map.deployment[brush].push(n)
+     required(map.deployment[brush],'deployment zone').push(n)
      if(map.tiles[n]!=='cover')map.tiles[n]='floor'
     }
    }else map.tiles[n]=brush
@@ -232,10 +236,10 @@ export function openWorkshop(back:()=>void,play:(p:Pack)=>void){
     let i=1
     while(m.cards['X'+i])i++
     const id='X'+i
-    m.cards[id]={...m.cards[cardId],id,name:'New card '+i};cardId=id
+    m.cards[id]={...required(m.cards[cardId],'edited card'),id,name:'New card '+i};cardId=id
    }else{
     if(count<=1)return message('cards — Keep at least one card.',true)
-    removeCopies(cardId,true);delete m.cards[cardId];cardId=Object.keys(m.cards)[0]
+    removeCopies(cardId,true);delete m.cards[cardId];cardId=required(Object.keys(m.cards)[0],'first card')
    }
    dirty=true;render();return
   }

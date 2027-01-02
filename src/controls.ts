@@ -56,7 +56,7 @@ function navigate(index:number){
  const step=index===12||index===14?-1:1
  if(index>=14&&el&&(!modal||modal.contains(el))&&adjust(el,step))return
  if(modal){shift(list(modal),step);return}
- if(el?.matches('.tile')){send(arrow[index-12]);return}
+ if(el?.matches('.tile')){const key=arrow[index-12];if(key)send(key);return}
  if($('game').hasAttribute('data-lesson')&&el?.closest('#hand,#orders,#ticker')){
   shift(list($('game'),'#orders button,#hand button,#ticker button'),step)
   return
@@ -109,14 +109,14 @@ function press(index:number){
 function pressed(pad:Gamepad){
  const result=new Set<number>()
  for(let i=0;i<16;i++)if(pad.buttons[i]?.pressed)result.add(i)
- const [x,y]=pad.axes
+ const [x=0,y=0]=pad.axes
  if(Math.max(Math.abs(x),Math.abs(y))>.6)
   result.add(Math.abs(x)>Math.abs(y)?(x<0?14:15):(y<0?12:13))
  return result
 }
 export function installControls(){
  const root=document.documentElement
- const reset=()=>{delete root.dataset.pad}
+ const reset=()=>{delete root.dataset['pad']}
  document.addEventListener('pointerdown',reset,true)
  document.addEventListener('keydown',e=>{
   if(e.isTrusted)reset()
@@ -144,10 +144,10 @@ export function installControls(){
    if(edge!==undefined){key??=edge;repeatAt=time+400}
    else if(now.size===1&&time>=repeatAt){
     const direction=[...now][0]
-    if(direction>=12){key??=direction;repeatAt=time+145}
+    if(direction!==undefined&&direction>=12){key??=direction;repeatAt=time+145}
    }
   }
-  if(key!==undefined){root.dataset.pad='';press(key)}
+  if(key!==undefined){root.dataset['pad']='';press(key)}
   wake()
  }
  addEventListener('gamepadconnected',wake)
@@ -163,6 +163,7 @@ export function installControls(){
 // A long touch reads the same information as hovering. Cancel on movement or
 // multi-touch and consume only the compatibility click for the held gesture.
 export function holdToRead(root:HTMLElement,read:(e:PointerEvent)=>void,signal?:AbortSignal){
+ const options=signal?{signal}:{}
  let timer:number|undefined, start:PointerEvent|undefined, held=false
  const cancel=()=>{clearTimeout(timer);start=undefined}
  root.addEventListener('pointerdown',e=>{
@@ -170,14 +171,14 @@ export function holdToRead(root:HTMLElement,read:(e:PointerEvent)=>void,signal?:
   if(e.pointerType!=='touch'||!e.isPrimary)return
   start=e
   timer=window.setTimeout(()=>{held=true;read(e)},475)
- },{signal})
+ },options)
  root.addEventListener('pointermove',e=>{
   if(start&&Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>=5)cancel()
- },{signal})
- for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,cancel,{signal})
+ },options)
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(name,cancel,options)
  signal?.addEventListener('abort',cancel)
  root.addEventListener('click',e=>{
   if(!held||!e.detail)return
   held=false;e.preventDefault();e.stopImmediatePropagation()
- },{signal,capture:true})
+ },{...options,capture:true})
 }

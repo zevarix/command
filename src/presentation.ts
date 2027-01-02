@@ -24,7 +24,7 @@ export function factionClass(id:string){
 const palettes=[
  ['#071827','#027998','#83ffdb','#e6ffed'],['#19142d','#884049','#ffb35a','#fff1bc'],
  ['#101630','#564787','#cfadff','#fff7eb']
-]
+] as const
 export function emblem(c:Card|Entry,side=factionClass(c.faction)){
  const [night,sky,light,ivory]=palettes[side==='A'?0:side==='B'?1:2]
  const n=Array.from(c.id).reduce((a,s)=>(a*31+s.charCodeAt(0))>>>0,0)

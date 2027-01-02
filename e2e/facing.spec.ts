@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import {test,expect} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -8,12 +9,7 @@ import {Match} from '../src/replay'
 
 test.beforeEach(async({page})=>{
  await page.context().setOffline(true)
- await page.addInitScript(()=>{
-  const original=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(original,this,[id,...args])
-  }})
- })
+ await page.addInitScript(withoutWebGL2)
  await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
  await page.locator('#navbuttons [data-do=menu]').click()
 })

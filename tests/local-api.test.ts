@@ -1,3 +1,5 @@
+import {fields, observation} from '../src/connected/wire'
+import { fixtureAt } from './fixtures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startLocalMatch, type SeatResponse, type Submission } from '../src/local-api'
@@ -7,6 +9,12 @@ import { hash, Match } from '../src/replay'
 
 type Host = Awaited<ReturnType<typeof startLocalMatch>>
 
+function isSeatResponse(data:unknown):data is SeatResponse{
+ return fields(data)&&data['format']==='command.seat/1'&& typeof data['match']==='string'
+  && typeof data['content']==='string'&&typeof data['pack']==='string'
+  && fields(data['map'])&&fields(data['rules'])&&Array.isArray(data['history'])&&observation(data['view'])
+}
+
 function client(origin: string, token: string) {
   const headers = { Authorization: 'Bearer ' + token }
   return {
@@ -14,7 +22,9 @@ function client(origin: string, token: string) {
       const res = await fetch(origin + '/v1/seat', { headers })
       assert.equal(res.status, 200)
       assert.equal(res.headers.get('cache-control'), 'no-store')
-      return res.json()
+      const response:unknown=await res.json()
+ assert.ok(isSeatResponse(response))
+ return response
     },
     post(body: unknown, type = 'application/json') {
       return fetch(origin + '/v1/decision', {
@@ -29,7 +39,7 @@ function connect(host: Host, seat: string) {
   return client(host.origin, host.tokenFor(seat))
 }
 
-test('two HTTP controllers finish a match identical to offline play, including public history', async t => {
+void test('two HTTP controllers finish a match identical to offline play, including public history', async t => {
   const initial = setup(25)
   const host = await startLocalMatch(pack, initial)
   t.after(() => host.close())
@@ -78,7 +88,7 @@ test('two HTTP controllers finish a match identical to offline play, including p
   }
 })
 
-test('credentials isolate matches and seats, exposing only the public log and own view', async t => {
+void test('credentials isolate matches and seats, exposing only the public log and own view', async t => {
   const host = await startLocalMatch(pack, setup(1))
   t.after(() => host.close())
   const other = await startLocalMatch(pack, setup(1))
@@ -101,16 +111,16 @@ test('credentials isolate matches and seats, exposing only the public log and ow
   assert.notEqual(b.match, (await connect(other, 'B').read()).match)
   assert.deepEqual(b.view.legal, [])
   assert.doesNotMatch(JSON.stringify(b), /"(seed|setup|pile|decks|steps|hash|snapshot|token)":/)
-  assert.ok(!('hand' in b.view.players.A))
+  assert.ok(!('hand' in fixtureAt(b.view.players, 'A')))
 })
 
-test('only one move commits per revision, even across races, retries and reconnects', async t => {
+void test('only one move commits per revision, even across races, retries and reconnects', async t => {
   const host = await startLocalMatch(pack, setup(1))
   t.after(() => host.close())
   const a = connect(host, 'A'), b = connect(host, 'B')
   const initial = await a.read()
   const { match, content, view } = initial
-  const move: Submission = { match, content, seat: 'A', revision: 0, action: view.legal[0].id }
+  const move: Submission = { match, content, seat: 'A', revision: 0, action: fixtureAt(view.legal, 0).id }
   for (const body of ['{', null, [], { ...move, revision: '0' }, { ...move, revision: 0.5 },
     { ...move, action: null }, { ...move, outcome: { winner: 'A' } }, { ...move, content: undefined }]) {
     assert.equal((await a.post(body)).status, 400)
@@ -134,7 +144,7 @@ test('only one move commits per revision, even across races, retries and reconne
   const next = await b.read()
   assert.equal(next.view.revision, 1)
   assert.equal(next.view.decision, 'B')
-  const competing = await Promise.all([next.view.legal[0], next.view.legal.at(-1)!].map(option =>
+  const competing = await Promise.all([fixtureAt(next.view.legal,0), next.view.legal.at(-1)!].map(option =>
     b.post({ ...move, seat: 'B', revision: 1, action: option.id })))
   assert.deepEqual(competing.map(res => res.status).sort(), [200, 409])
   const reconnected = connect(host, 'A')

@@ -1,3 +1,4 @@
+import { withoutWebGL2, readSave } from './browser'
 import {test,expect} from '@playwright/test'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -5,20 +6,13 @@ import example from '../tests/fixtures/relay-07.json' with {type:'json'}
 
 test('fresh games and rematches shuffle, but a refresh or explicit seed repeats the deal',async({page})=>{
  await page.context().setOffline(true)
- await page.addInitScript(()=>{
-  const original=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(original,this,[id,...args])
-  }})
- })
+ await page.addInitScript(withoutWebGL2)
  const opening=async()=>{
   await expect(page.locator('#game')).toHaveAttribute('data-revision','0')
   await expect(page.locator('.handcard')).toHaveCount(4)
-  return page.evaluate(()=>{
-   const save=JSON.parse(localStorage.getItem('command.stargazer.autosave')!)
-   return {seed:save.position.tape.setup.seed,initial:save.position.tape.initial,
-    hand:Array.from(document.querySelectorAll('.handcard'),b=>b.getAttribute('aria-label'))}
-  })
+  const {position:{tape}}=await readSave(page)
+  const hand=await page.locator('.handcard').evaluateAll(cards=>cards.map(b=>b.getAttribute('aria-label')))
+  return {seed:tape.setup.seed,initial:tape.initial,hand}
  }
  const menu=()=>page.locator('#navbuttons [data-do=menu]').click()
  const start=async(seed?:number)=>{

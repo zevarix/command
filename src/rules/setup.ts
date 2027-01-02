@@ -1,3 +1,5 @@
+import { cardById } from './cards'
+import { required } from '../required'
 import type { BoardMap, Cell, Pack, Player, Setup, State } from '../types'
 import { openingBonus } from '../balance'
 import { inBounds, neighbors, objectives } from '../geometry'
@@ -56,7 +58,8 @@ function deal(pack: Pack, seat: Setup['seats'][number], seed: number, occurrence
     throw Error('Invalid deck or opening hand limit')
   }
   for (const id of deck) {
-    if (!Object.hasOwn(cards, id) || cards[id].type === 'token' || cards[id].cost < 1) {
+    const card = cards[id]
+    if (!Object.hasOwn(cards, id) || !card || card.type === 'token' || card.cost < 1) {
       throw Error('Deck contains an invalid card')
     }
   }
@@ -65,23 +68,23 @@ function deal(pack: Pack, seat: Setup['seats'][number], seed: number, occurrence
   function shuffle() {
     for (let i = pile.length - 1; i > 0; i--) {
       const j = random(i + 1)
-      const card = pile[i]
-      pile[i] = pile[j]
+      const card = required(pile[i], 'deck card')
+      pile[i] = required(pile[j], 'shuffled card')
       pile[j] = card
     }
   }
   function take(predicate: (id: string) => boolean) {
     const index = pile.findIndex(predicate)
     if (index < 0) throw Error('Opening hand requires two pieces including a mobile unit')
-    return pile.splice(index, 1)[0]
+    return required(pile.splice(index, 1)[0], 'opening card')
   }
 
   // Shuffle physical slots, take the first mobile unit, then the first remaining
   // piece and the next two slots. Duplicate definitions still occupy distinct slots.
   shuffle()
   const hand = [
-    take(id => cards[id].type === 'unit' && cards[id].mov > 0),
-    take(id => cards[id].type !== 'tactic'),
+    take(id => cardById(cards, id).type === 'unit' && cardById(cards, id).mov > 0),
+    take(id => cardById(cards, id).type !== 'tactic'),
     ...pile.splice(0, 2),
   ]
   shuffle()
@@ -94,7 +97,8 @@ function deal(pack: Pack, seat: Setup['seats'][number], seed: number, occurrence
 export function create(pack: Pack, setup: Setup): State {
   const { seed, seats, first } = setup
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw Error('Invalid seed')
-  if (seats.length !== 2 || seats[0].team === seats[1].team || seats[0].id === seats[1].id
+  const [a,b] = seats
+  if (seats.length !== 2 || !a || !b || a.team === b.team || a.id === b.id
       || !seats.every(s => typeof s.id === 'string' && s.id && typeof s.team === 'string' && s.team)
       || !seats.some(s => s.id === first)) throw Error('Expected two opposing seats and a valid first mover')
   validateMap(pack.map, seats)
@@ -105,7 +109,7 @@ export function create(pack: Pack, setup: Setup): State {
     return [seat.id, deal(pack, seat, seed, n)]
   }))
   const bonus = openingBonus(pack)
-  if (bonus) players[seats.find(seat => seat.id !== first)!.id].cp += bonus
+  if (bonus) required(players[first === a.id ? b.id : a.id], 'second player').cp += bonus
   return {
     revision: 0, round: 1, first, active: first, decision: first,
     passes: 0, pieces: [], blocked: [], players,

@@ -3,6 +3,8 @@ import { startLocalMatch, type SeatResponse, type Submission } from '../local-ap
 import { pack, setup } from '../pack'
 import { hash } from '../replay'
 import type { Decision, Event, Kind, Observation, Outcome, Seat } from '../types'
+import { fields, observation } from '../connected/wire'
+import { required } from '../required'
 import { rush, tactical } from './policies'
 
 /** One trusted call per decision. Adapters own model credentials and must disable retries. */
@@ -10,7 +12,7 @@ export type Controller = 'tactical' | 'rush' | {
   kind: 'local' | 'paid'
   request: (view: Observation, signal: AbortSignal, history: readonly Event[]) => unknown
 }
-type Options = {
+interface Options {
   seeds: readonly number[]
   controllers?: readonly [Controller, Controller]
   timeoutMs?: number
@@ -28,7 +30,7 @@ type Row = Decision & {
   acceptedRevision: number
   events: string[]
 }
-type Game = {
+interface Game {
   seed: number
   first: Seat
   seats: Record<Seat, Side>
@@ -42,11 +44,16 @@ const content = hash(pack)
 const protocol = 'command.seat/1'
 const maxDecisions = 1024
 
+function seatResponse(value: unknown): value is Pick<SeatResponse, 'format'|'match'|'content'|'view'|'history'> {
+  return fields(value) && value['format'] === protocol && typeof value['match'] === 'string'
+    && value['content'] === content && observation(value['view']) && Array.isArray(value['history'])
+}
+
 // Only this transport sees a seat credential. Match IDs and authorization
 // headers never enter model inputs or the private comparison report.
 function connect(host: Awaited<ReturnType<typeof startLocalMatch>>) {
   let match: string | undefined
-  async function exchange(seat: Seat, move?: Decision) {
+  async function exchange(seat: Seat, move?: Decision): Promise<unknown> {
     const body = move && ({ ...move, match: match!, content } satisfies Submission)
     const result = await fetch(host.origin + (move ? '/v1/decision' : '/v1/seat'), {
       method: move ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(5000),
@@ -54,20 +61,22 @@ function connect(host: Awaited<ReturnType<typeof startLocalMatch>>) {
       body: JSON.stringify(body),
     })
     if (!result.ok) throw Error('Local seat unavailable')
-    return result.json()
+    const response:unknown = await result.json()
+    return response
   }
   return {
     async read(seat: Seat, revision: number) {
-      const state: SeatResponse = await exchange(seat)
+      const state = await exchange(seat)
+      if (!seatResponse(state)) throw Error('Incompatible seat')
       match ??= state.match
-      if (!match || state.match !== match || state.format !== protocol || state.content !== content ||
+      if (!match || state.match !== match ||
         state.view.self !== seat || state.view.revision !== revision) throw Error('Incompatible seat')
       return state
     },
     async play(move: Decision) {
       const receipt = await exchange(move.seat, move)
-      if (receipt.revision !== move.revision + 1) throw Error('Invalid receipt')
-      return receipt.revision as number
+      if (!fields(receipt) || receipt['revision'] !== move.revision + 1) throw Error('Invalid receipt')
+      return move.revision + 1
     },
   }
 }
@@ -113,7 +122,7 @@ export async function runControllers(options: Options) {
       while (!state.view.outcome) {
         const { view, history } = state
         if (view.revision >= maxDecisions) throw Error('Decision limit exceeded')
-        const controller = seats[view.self]
+        const controller = required(seats[view.self], 'controller seat')
         const { kind, request } = policies[controller]
         if (kind === 'paid') {
           if (paidRequests >= maxRequests) {
@@ -142,7 +151,7 @@ export async function runControllers(options: Options) {
       // Only accepted inputs affect replay. Exclude wall time and optional telemetry.
       const commands = decisions.map(({ seat, revision, action }) => ({ seat, revision, action }))
       const trace = hash({ content, seed, first, decks, commands })
-      games.push({ seed, first, seats, decisions, trace, result: outcome ?? null, vp: { A: players.A.vp, B: players.B.vp } })
+      games.push({ seed, first, seats, decisions, trace, result: outcome ?? null, vp: { A: required(players['A'], 'player A').vp, B: required(players['B'], 'player B').vp } })
     } finally {
       await host.close()
     }

@@ -1,3 +1,4 @@
+import { required } from '../required'
 import * as T from 'three'
 import type { BoardMap, Seat } from '../types'
 import { Metal, decal, sides, texture, turn, type Finish, type Point } from './metal'
@@ -24,19 +25,19 @@ function deckMap() {
     const grain = c.getImageData(0, 0, 512, 512)
     for (let i = 0; i < grain.data.length; i += 4) {
       const v = (random() - .5) * 21
-      for (let j = 0; j < 3; j++) grain.data[i + j] += v
+      for (let j = 0; j < 3; j++) grain.data[i + j] = required(grain.data[i + j], 'texture channel') + v
     }
     c.putImageData(grain, 0, 0)
     for (let i = 0; i < 400; i++) {
       c.fillStyle = random() > .5 ? '#c4d7ea12' : '#040d1b12'
       c.fillRect(random() * 512, random() * 512, 12 + random() * 150, 1)
     }
-    const line = (stroke: string, width: number, ...points: number[]) => {
+    const line = (stroke: string, width: number, x: number, y: number, ...points: number[]) => {
       c.strokeStyle = stroke
       c.lineWidth = width
       c.beginPath()
-      c.moveTo(points[0], points[1])
-      for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1])
+      c.moveTo(x,y)
+      for (let i = 0; i < points.length; i += 2) c.lineTo(required(points[i], 'line x'), required(points[i + 1], 'line y'))
       c.stroke()
     }
     const circle = (x: number, y: number, r: number, color: string) => {
@@ -76,7 +77,7 @@ function deckMap() {
 
 function deck(map: BoardMap) {
   const p: number[] = [], uv: number[] = [], colors: number[] = []
-  const corners = [[-.451, -.451], [.451, -.451], [.451, .451], [-.451, .451]]
+  const corners = [[-.451, -.451], [.451, -.451], [.451, .451], [-.451, .451]] as const
   const metal = new Metal()
   const base = new T.Group()
   const w = map.width, h = map.height
@@ -119,10 +120,10 @@ function deck(map: BoardMap) {
     const rotation = (cell * 13 + Math.floor(cell / w) * 3) % 4
     const brightness = ((cell % w + Math.floor(cell / w)) % 2 === 0 ? .89 : .78)
       + Math.sin(x * 32 + z * 7) * .047
-    for (const i of [0, 2, 1, 0, 3, 2]) {
+    for (const i of [0, 2, 1, 0, 3, 2] as const) {
       const [dx, dz] = corners[i]
       p.push(x + dx, 0, z + dz)
-      const [u, v] = corners[(i + rotation) % 4]
+      const [u, v] = required(corners[(i + rotation) % 4], 'tile corner')
       uv.push(u > 0 ? 1 : 0, v > 0 ? 0 : 1)
       colors.push(brightness, brightness, brightness)
     }
@@ -306,7 +307,7 @@ export function arena(map: BoardMap) {
     const model = models.get(terrain)!.clone()
     const [x, , z] = center(map, cell)
     model.position.set(x, 0, z)
-    model.userData.cell = cell
+    model.userData['cell'] = cell
     group.add(model)
     picks.push(model)
     if (terrain === 'wall') {

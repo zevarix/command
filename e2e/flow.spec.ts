@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import {test,expect,type Page} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -8,12 +9,7 @@ import source from '../tests/fixtures/relay-07.json' with {type:'json'}
 test.beforeEach(async({page})=>{
  await page.context().setOffline(true)
  await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
- await page.addInitScript(()=>{
-  const original=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(original,this,[id,...args])
-  }})
- })
+ await page.addInitScript(withoutWebGL2)
  await page.goto(pathToFileURL(resolve('dist/Command.html')).href+'?seed=275')
 })
 

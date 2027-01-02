@@ -1,6 +1,7 @@
+import { fixtureAt } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {recording} from './recordings'
 import {standardPack as pack} from '../src/pack'
 import {Match} from '../src/replay'
 import {TeamMatch,localPilot,orderKey,sideOf,teamBot,type Pilot,type Side,type TeamMode} from '../src/teams'
@@ -15,7 +16,7 @@ function play(m:TeamMatch,...orders:string[]){
 }
 function options(m:TeamMatch){return m.view(m.view().decision).legal.map(orderKey)}
 
-test('team views expose only own support, partner counts and public units',()=>{
+void test('team views expose only own support, partner counts and public units',()=>{
  const m=start(),a=m.view('A'),b=m.view('B'),observer=m.view()
  assert.deepEqual(a.hand,['N01'])
  assert.deepEqual(b.hand,['N02'])
@@ -41,7 +42,7 @@ test('team views expose only own support, partner counts and public units',()=>{
  assert.equal(m.view().revision,1)
 })
 
-test('the target may defer to their ally, then only one pilot can prevent damage',()=>{
+void test('the target may defer to their ally, then only one pilot can prevent damage',()=>{
  const m=start()
  play(m,'move-11','attack-21')
  assert.equal(m.view().active,'A')
@@ -73,7 +74,7 @@ test('the target may defer to their ally, then only one pilot can prevent damage
  assert.equal(fallback.view().units.D.hp,1)
 })
 
-test('disconnect suspends a pending shot until every live seat rejoins',()=>{
+void test('disconnect suspends a pending shot until every live seat rejoins',()=>{
  const m=start()
  play(m,'move-11','attack-21')
  const tape=m.save(),prior=m.view('D'),reply=command(m,'cover')
@@ -93,7 +94,7 @@ test('disconnect suspends a pending shot until every live seat rejoins',()=>{
  assert.equal(m.view().pending,undefined)
 })
 
-test('Guard, Protect and Brace each apply a shield. Only Brace extends range',()=>{
+void test('Guard, Protect and Brace each apply a shield. Only Brace extends range',()=>{
  const m=start(11)
  play(m,'move-2','protect-3')
  assert.ok(m.view().units.C.guard)
@@ -111,7 +112,7 @@ test('Guard, Protect and Brace each apply a shield. Only Brace extends range',()
  assert.equal(braced.view().units.B.hp,1)
 })
 
-test('shared objectives score once per round. Initiative rotates after all living pilots act',()=>{
+void test('shared objectives score once per round. Initiative rotates after all living pilots act',()=>{
  const m=start()
  assert.deepEqual(m.view().queue,['A','B','C','D'])
  play(m,'move-11','guard','finish','move-13','guard','finish')
@@ -134,7 +135,7 @@ test('shared objectives score once per round. Initiative rotates after all livin
  assert.deepEqual(tie.view().result,{winner:null,reason:'Round limit'})
 })
 
-test('defeated pilots leave the queue immediately, have no private view, and cannot stall a match',()=>{
+void test('defeated pilots leave the queue immediately, have no private view, and cannot stall a match',()=>{
  const m=start(698,'blue','coop')
  let defeated:Pilot|undefined
  while(!m.view().result){
@@ -153,7 +154,7 @@ test('defeated pilots leave the queue immediately, have no private view, and can
  assert.deepEqual(m.view().queue,[])
 })
 
-test('both hotseat and 2 vs local AI finish and replay under both initiative choices',()=>{
+void test('both hotseat and 2 vs local AI finish and replay under both initiative choices',()=>{
  for(const mode of ['coop','versus'] as const)for(const first of ['blue','orange'] as const)
  for(const seed of [0,3,5,11,698,0xffffffff]){
   const m=start(seed,first,mode)
@@ -168,17 +169,17 @@ test('both hotseat and 2 vs local AI finish and replay under both initiative cho
  }
 })
 
-test('invalid or altered team tapes fail closed, both legacy duel recordings remain byte-equivalent',()=>{
+void test('invalid or altered team tapes fail closed, both legacy duel recordings remain byte-equivalent',()=>{
  const m=start()
  play(m,'guard')
  const tape=m.save()
  assert.throws(()=>TeamMatch.load(pack,{...tape,content:'changed'}))
  assert.throws(()=>TeamMatch.load(pack,{...tape,setup:{...tape.setup,seed:-1}}))
- tape.steps[0].hash='changed'
+ fixtureAt(tape.steps, 0).hash='changed'
  assert.throws(()=>TeamMatch.load(pack,tape))
  assert.throws(()=>Match.load(pack,m.save() as never))
- for(const [file,expected] of [['relay-07','e7e1402f776f4b8d'],['relay-07-decline','f26f7150bd395e64']]){
-  const source=JSON.parse(readFileSync('tests/fixtures/'+file+'.json','utf8'))
+ for(const [file,expected] of [['relay-07','e7e1402f776f4b8d'],['relay-07-decline','f26f7150bd395e64']] as const){
+  const source=recording(file)
   assert.throws(()=>TeamMatch.load(pack,source))
   const duel=Match.load(pack,source)
   assert.equal(duel.snapshot().hash,expected)

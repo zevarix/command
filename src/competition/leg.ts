@@ -11,7 +11,7 @@ export const lock = Object.freeze({
   format: 'command.ranked/1', season: 'relay-1',
   pack: 'stargazer.foundations@0.1.0', rules: 'command.duel@1', map: 'relay-07@1',
   content: '911261e8b1c1c2b2fb489c066d531ec3fd6cc20f6537ec90324d0e10786940fc',
-  sources: '98764fdec7a3766239842a9ccacf5067fabb83e8895cedfc67c64da2ccff5844',
+  sources: '95600a1459d2015183ffe4c4c3ebd29d285bd900bbc14411af921302834f6774',
 })
 
 function sha(value: unknown) {
@@ -19,7 +19,7 @@ function sha(value: unknown) {
 }
 
 export function qualifiedPack() {
-  const files = ['balance', 'engine', 'rules/setup', 'rules/choices', 'rules/elimination', 'geometry', 'facing', 'replay', 'pack']
+  const files = ['balance', 'engine', 'rules/setup', 'rules/choices', 'rules/elimination', 'rules/cards', 'required', 'geometry', 'facing', 'replay', 'pack']
   const sources = files.map(path => readFileSync(new URL('../' + path + '.ts', import.meta.url), 'utf8')
     .replaceAll('\r\n', '\n'))
   const copy = structuredClone(pack)
@@ -31,7 +31,7 @@ export type Side = 'A' | 'B'
 type Entry =
   | { at: number; kind: 'order'; command: Decision }
   | { at: number; kind: 'lost' | 'back'; side: Side }
-type Verdict = { winner: string | null; reason: 'completed' | 'idle' | 'disconnect' | 'no contest' }
+interface Verdict { winner: string | null; reason: 'completed' | 'idle' | 'disconnect' | 'no contest' }
 
 // Only the trusted host owns a Leg. Never send the tape, seed or clock log
 // across the seat boundary. All times are monotonic server milliseconds.

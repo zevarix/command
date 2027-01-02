@@ -1,3 +1,4 @@
+import {cardById} from './rules/cards'
 import { pack, names, manual, sceneTitle, emblem, factionClass } from './presentation'
 import {trialCopy} from './trial-copy'
 import { eliminationCopy, eliminationLimit, relayRule } from './victory-copy'
@@ -70,7 +71,7 @@ export function showManual(){
  <p><b>Keyboard</b> Use Q or E to cycle ready units, G for the grid, H for the hand and 1–7 to select a card. Use O for orders and I for Details. Move focus with Tab, use arrows on the grid, Enter to select and Esc to return to a unit or close a panel.</p>
  <p><b>Standard gamepad</b> Use the left stick or D-pad to move focus, A to select and B to go back. Bumpers cycle ready units. Left trigger focuses the hand, right trigger the board. X focuses orders and Y opens Details or a practice hint. Menu opens settings and View opens this manual. In menus use up and down to move, left and right to adjust.</p></details>
  <details><summary>Starter decks and versions</summary><p>Command duel v${pack.rules.version} · ${esc(pack.presentation?.title??'Foundations')} ${pack.version}. The opening four include two pieces and at least one mobile unit. ${pack.presentation?'Skirmishes use one pack at a time.':'Preview designs are untested proposals.'}</p>
- ${Object.entries(pack.decks).map(([k,d])=>`<p><b>${esc(names[k])}</b>${[...new Set(d)].map(id=>esc(pack.cards[id].name)+' ×'+d.filter(x=>x===id).length).join(' · ')}</p>`).join('')}</details></section>
+ ${Object.entries(pack.decks).map(([k,d])=>`<p><b>${esc(names[k])}</b>${[...new Set(d)].map(id=>esc(cardById(pack.cards,id).name)+' ×'+d.filter(x=>x===id).length).join(' · ')}</p>`).join('')}</details></section>
  <form id="filter"><input id="search" placeholder="Search name, role or effect" aria-label="Find cards">
  ${Object.entries({faction:['All factions',...Object.keys(names)],type:['All types','unit','tactic','structure','token'],cost:['Any CP','0','1','2','3','4','5'],status:['All cards','Playable','Preview']}).map(([k,arr])=>`<select id="${k}" aria-label="${k}">${arr.map((x,i)=>`<option value="${i?x:''}">${esc(Object.hasOwn(names,x)?names[x]:x)}</option>`).join('')}</select>`).join('')}
  </form><div id="results"></div>`)

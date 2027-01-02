@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import { test, expect } from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -38,12 +39,13 @@ test('touch deployment, camera and layout under narrow screen constraints',async
   await expect(page.locator('canvas.board-canvas')).toHaveCount(1)
   await page.waitForTimeout(500)
   await page.screenshot({path:'artifacts/controls/portrait.jpg',quality:90})
-  for(const [width,height] of [[390,844],[360,740],[844,390],[1280,720],[1440,900]]){
+  for(const [width,height] of [[390,844],[360,740],[844,390],[1280,720],[1440,900]] as const){
    await page.setViewportSize({width,height})
    await page.waitForTimeout(250)
    const layout=await page.evaluate(()=>{
     const boxes=(q:string)=>[...document.querySelectorAll(q)].map(e=>e.getBoundingClientRect())
     const [a,b]=boxes('.score'),[r]=boxes('.round')
+    if(!a||!b||!r) throw Error('Missing score or round indicator')
     return {fits:a.right<=r.left+1&&r.right<=b.left+1, spill:boxes('#navbuttons button,#orders button,#camera button,.handcard').filter(x=>x.right>innerWidth+1||x.left<0||x.bottom>innerHeight+1||x.top<0).length}
    })
    expect(layout,'viewport '+width).toEqual({fits:true,spill:0})
@@ -70,12 +72,7 @@ test('touch deployment, camera and layout under narrow screen constraints',async
  } finally {await context.close()}
 })
 test('WebGL unavailable still permits mouse deployment on overhead board',async({page})=>{
- await page.addInitScript(()=>{
-  const orig=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...rest:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(orig,this,[id,...rest])
-  }})
- })
+ await page.addInitScript(withoutWebGL2)
  await page.goto(file)
  await page.click('.flat [data-cell="2"]')
  await expect(page.locator('[data-cell="2"]')).toHaveAttribute('data-owner','A')

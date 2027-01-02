@@ -12,13 +12,15 @@ for (;;) {
   if (views.every(s => s.status === 'idle')) break
   const index = views.findIndex(s => s.status === 'playing' && s.view.self === s.view.decision)
   const turn = views[index]
-  if (!turn || turn.status !== 'playing') throw Error('Expected one decision owner')
+  const seat = seats[index]
+  if (!seat || turn?.status !== 'playing') throw Error('Expected one decision owner')
   const { match, leg, view } = turn
   const action = choose(pack, view, index ? 'easy' : 'standard').id
-  seats[index].order({ match, leg, revision: view.revision, action })
+  seat.order({ match, leg, revision: view.revision, action })
 }
 
 const [result] = event.results('ai')
+if (!result) throw Error('Expected a completed AI series')
 const { legs } = event.review(result.id)
 console.log(JSON.stringify({
   season: lock.season, pool: result.pool, verified: legs.map(({ result, tape, players }) => ({

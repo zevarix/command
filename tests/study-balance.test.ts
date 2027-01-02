@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compare, estimate, quartet, shuffles } from '../scripts/balance-study'
@@ -5,7 +6,7 @@ import { pack } from '../src/pack'
 import { second } from '../src/second-pack'
 import { hash } from '../src/replay'
 
-test('the #43 samples reproduce both VP batches, Elimination and separate armor controls', () => {
+void test('the #43 samples reproduce both VP batches, Elimination and separate armor controls', () => {
   const seeds = shuffles('vp')
   assert.equal(seeds.length, 352)
   assert.equal(new Set(seeds).size, 352)
@@ -22,8 +23,8 @@ test('the #43 samples reproduce both VP batches, Elimination and separate armor 
   assert.throws(() => quartet('relay','directional','playtest',1), /Directional/)
 })
 
-test('one shuffle is four correlated games with the same seats and factions on both sides of each pair', () => {
-  const seed = shuffles('vp')[0]
+void test('one shuffle is four correlated games with the same seats and factions on both sides of each pair', () => {
+  const seed = fixtureAt(shuffles('vp'),0)
   const control = quartet('relay','vp','baseline',seed)
   const trial = quartet('relay','vp','historical',seed)
   assert.deepEqual(control.games.map(g=>[g.first,g.swap,g.winner]), [
@@ -43,10 +44,10 @@ test('one shuffle is four correlated games with the same seats and factions on b
   assert.deepEqual(estimate([0,.5,1]),{percent:50,halfWidth95:56.58})
 })
 
-test('historical, forecast and live Windward trials keep the installed packs intact', () => {
+void test('historical, forecast and live Windward trials keep the installed packs intact', () => {
   const before = hash([pack,second])
   for (const mode of ['vp','elimination'] as const) {
-    const seed = shuffles(mode)[0]
+    const seed = fixtureAt(shuffles(mode),0)
     const forecast = quartet('wind',mode,'forecast',seed)
     const live = quartet('wind',mode,'playtest',seed)
     const historical = quartet('wind',mode,'historical',seed)
@@ -55,14 +56,14 @@ test('historical, forecast and live Windward trials keep the installed packs int
     assert.equal(historical.games.length,4)
     const {trial} = compare([[forecast,live]])
     assert.equal(trial.games, trial.first+trial.second+trial.draws)
-    assert.equal(trial.deckWins.kite+trial.deckWins.tide+trial.draws,4)
+    assert.equal(fixtureAt(trial.deckWins,'kite')+fixtureAt(trial.deckWins,'tide')+trial.draws,4)
     assert.ok(trial.meanRounds > 0 && trial.meanRounds <= (mode==='vp'?6:20))
   }
   assert.equal(hash([pack,second]),before)
 })
 
-test('the forecasting comparison keeps once per match distinct from the per-round experiment', () => {
-  const seed = shuffles('elimination')[0]
+void test('the forecasting comparison keeps once per match distinct from the per-round experiment', () => {
+  const seed = fixtureAt(shuffles('elimination'),0)
   const results = (arm: 'forecast' | 'playtest' | 'per-round') =>
     quartet('relay','elimination',arm,seed).games.map(game => [game.winner, game.rounds])
   assert.deepEqual(results('forecast'), [['B',20],['A',18],['B',18],['A',20]])

@@ -1,6 +1,8 @@
+import {required} from '../src/required'
+import { fixtureAt, jsonRoundTrip } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Autosave,matchPack,saveKey} from '../src/autosave'
+import {Autosave,capture,matchPack,saveKey} from '../src/autosave'
 import {Shelf,makeSlot,openSlot,parseEntry,compatible,locked} from '../src/shelf'
 import {standardPack,setup} from '../src/pack'
 import {directionalPack} from '../src/facing'
@@ -38,7 +40,7 @@ function pending(){
  return game
 }
 
-test('resume selects installed rules at the facing choice and after choosing a direction',()=>{
+void test('resume selects installed rules at the facing choice and after choosing a direction',()=>{
  const {open,data}=local()
  const game=pending()
  assert.deepEqual(matchPack(key),variant)
@@ -51,9 +53,9 @@ test('resume selects installed rules at the facing choice and after choosing a d
  play(saved.game,'face')
  tab.write(saved)
  const restored=open().read(standardPack)!
- assert.equal(restored.game.view().pieces[0].facing,'E')
+ assert.equal(fixtureAt(restored.game.view().pieces, 0).facing,'E')
  assert.deepEqual(restored.game.exportPrivate(),saved.game.exportPrivate())
- const foreign=JSON.parse(data.get(saveKey)!)
+ const foreign=jsonRoundTrip(capture(saved),required(data.get(saveKey),'stored autosave'))
  foreign.position.tape.rules=key+'0'
  const previous=JSON.stringify(foreign)
  data.set(saveKey,previous)
@@ -65,7 +67,7 @@ test('resume selects installed rules at the facing choice and after choosing a d
  assert.equal(data.get(saveKey),previous)
 })
 
-test('the shelf can retain both variants, a facing branch and a standard drill together',()=>{
+void test('the shelf can retain both variants, a facing branch and a standard drill together',()=>{
  const {shelf,open}=local()
  const original=pending(),cursor=original.length
  play(original,'face')
@@ -99,11 +101,11 @@ test('the shelf can retain both variants, a facing branch and a standard drill t
  }
 })
 
-test('cross-variant substitutions fail closed for saved branches and unfinished hotseat copies',()=>{
+void test('cross-variant substitutions fail closed for saved branches and unfinished hotseat copies',()=>{
  const {open,data,shelf}=local()
  const game=pending()
  shelf.add(makeSlot('Shared',{game,modes:hotseat}))
- const row=shelf.rows()[0]
+ const row=fixtureAt(shelf.rows(),0)
  assert.equal(locked(row),true)
  const e=parseEntry(row.raw)
  if(!('save' in e.data))throw Error()
@@ -113,8 +115,10 @@ test('cross-variant substitutions fail closed for saved branches and unfinished 
  assert.equal(locked({...row,slot:e,raw:JSON.stringify(e)}),true)
  const original=standard()
  while(!original.result)play(original,'pass')
- open().write({game:game.fork(0),modes:hotseat})
- const altered=JSON.parse(data.get(saveKey)!)
+ const session={game:game.fork(0),modes:hotseat}
+ open().write(session)
+ const altered=jsonRoundTrip(capture(session),required(data.get(saveKey),'stored autosave'))
+ assert.ok(altered.position.tape.parent)
  altered.original=original.snapshot()
  altered.position.tape.parent.recording=original.id
  data.set(saveKey,JSON.stringify(altered))
@@ -124,7 +128,7 @@ test('cross-variant substitutions fail closed for saved branches and unfinished 
  assert.equal(tab.recovery(),undefined)
 })
 
-test('a tab cannot reapply standard selection or overwrite a newer variant on the same initial board',()=>{
+void test('a tab cannot reapply standard selection or overwrite a newer variant on the same initial board',()=>{
  const {open}=local()
  const current=open(),stale=open()
  const storage=new Map<string,string>()

@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { choose } from '../src/bot'
@@ -30,12 +31,12 @@ function act(content: Pack, state: State, kind: Kind, cell?: number) {
   return apply(content,state,{revision:state.revision,seat:state.decision,action:action.id}).state
 }
 
-test('Reinforce & Order gives one optional activation after a deployment, never a second card or a scoring pass',()=>{
+void test('Reinforce & Order gives one optional activation after a deployment, never a second card or a scoring pass',()=>{
   const game = new Match(reinforce,setup(41))
   play(game,'deploy',3)
   // The only unit was just deployed. It cannot take the follow-up itself.
   assert.equal(game.decision,'B')
-  assert.equal(game.view().pieces[0].ready,false)
+  assert.equal(fixtureAt(game.view().pieces, 0).ready,false)
   assert.ok(!('followUp' in game.view()))
   play(game,'pass')
   play(game,'pass')
@@ -46,10 +47,10 @@ test('Reinforce & Order gives one optional activation after a deployment, never 
   const before = game.view()
   assert.equal(before.self,'A')
   assert.equal(before.passes,0)
-  assert.ok(before.hand.some(id=>pack.cards[id].cost<=before.players.A.cp))
+  assert.ok(before.hand.some(id=>fixtureAt(pack.cards, id).cost<=fixtureAt(before.players, 'A').cp))
   assert.deepEqual(before.legal.map(a=>a.kind),['activate','pass'])
-  assert.equal(before.legal[0].cell,3)
-  assert.equal(before.legal[1].label,'Skip order')
+  assert.equal(fixtureAt(before.legal, 0).cell,3)
+  assert.equal(fixtureAt(before.legal, 1).label,'Skip order')
   for (const seat of ['B','spectator']) {
     const view = game.view(seat)
     assert.equal(view.followUp,true)
@@ -67,7 +68,7 @@ test('Reinforce & Order gives one optional activation after a deployment, never 
   play(skip,'pass')
   assert.equal(skip.view().round,3)
   assert.equal(skip.view().first,'A')
-  const start = before.legal[0]
+  const start = fixtureAt(before.legal,0)
   const preview = game.previewUnit(start)
   assert.ok(!('followUp' in preview))
   assert.equal(preview.activation?.ap,2)
@@ -80,9 +81,9 @@ test('Reinforce & Order gives one optional activation after a deployment, never 
   assert.deepEqual(Match.load(reinforce,game.exportPrivate()).view(),game.view())
 })
 
-test('Reinforce & Order excludes tactics, exhausted allies and ready enemies',()=>{
+void test('Reinforce & Order excludes tactics, exhausted allies and ready enemies',()=>{
   const s = create(reinforce,setup(41))
-  s.players.A.hand = ['R07','R02']
+  fixtureAt(s.players, 'A').hand = ['R07','R02']
   s.pieces = [
     {id:'ally',owner:'A',card:'R01',cell:23,hp:3,ready:true},
     {id:'rival',owner:'B',card:'S01',cell:26,hp:2,ready:true},
@@ -90,13 +91,13 @@ test('Reinforce & Order excludes tactics, exhausted allies and ready enemies',()
   const equipped = act(reinforce,s,'tactic')
   assert.equal(equipped.decision,'B')
   assert.equal(equipped.followUp,undefined)
-  s.pieces[0].ready = false
+  fixtureAt(s.pieces, 0).ready = false
   assert.equal(act(reinforce,s,'deploy').decision,'B')
 })
 
-test('Full Command keeps cards and ready pieces available until each seat explicitly ends once',()=>{
+void test('Full Command keeps cards and ready pieces available until each seat explicitly ends once',()=>{
   const s = create(full,setup(41,undefined,'B'))
-  s.players.B.hand = ['S01','S01']
+  fixtureAt(s.players, 'B').hand = ['S01','S01']
   let next = act(full,s,'deploy',42)
   assert.equal(next.decision,'B')
   next = act(full,next,'deploy',43)
@@ -112,7 +113,7 @@ test('Full Command keeps cards and ready pieces available until each seat explic
   assert.equal(next.decision,'B')
   assert.equal(next.passes,0)
   assert.ok(next.pieces.every(p=>p.ready))
-  next.players.B.hand = ['S08','S01']
+  fixtureAt(next.players, 'B').hand = ['S08','S01']
   next = act(full,next,'tactic')
   next = act(full,next,'activate',42)
   next = act(full,next,'finish')
@@ -130,8 +131,8 @@ test('Full Command keeps cards and ready pieces available until each seat explic
 
 function duel(content: Pack, first='A') {
   const state = create(content,setup(41,undefined,first))
-  state.players.A.hand = ['N02','R02']
-  state.players.B.hand = ['S01']
+  fixtureAt(state.players, 'A').hand = ['N02','R02']
+  fixtureAt(state.players, 'B').hand = ['S01']
   state.pieces = [
     {id:'defender',owner:'A',card:'R02',cell:24,hp:3,ready:true},
     {id:'attacker',owner:'B',card:'S03',cell:23,hp:5,ready:true,facing:'E'},
@@ -140,7 +141,7 @@ function duel(content: Pack, first='A') {
 }
 
 for (const variant of [reinforce,full]) {
-  test(variant.rules.turns+' resolves defense and directional facing before handing back control',()=>{
+  void test(variant.rules.turns+' resolves defense and directional facing before handing back control',()=>{
     const rules = directionalPack(variant)
     let s = act(rules,duel(rules),'pass')
     s = act(rules,s,'deploy')
@@ -154,7 +155,7 @@ for (const variant of [reinforce,full]) {
     assert.deepEqual(legal(rules,s).map(a=>a.kind),['react','decline'])
     s = act(rules,s,'react')
     assert.equal(s.decision,'B')
-    assert.equal(s.pieces[0].hp,2)
+    assert.equal(fixtureAt(s.pieces, 0).hp,2)
     assert.deepEqual(legal(rules,s).map(a=>a.kind),['face','face','face','face'])
     s = act(rules,s,'face')
     assert.equal(s.activation,undefined)
@@ -165,8 +166,8 @@ for (const variant of [reinforce,full]) {
 
 function wipe(first: string, reserves: boolean) {
   let s = duel(battle,first)
-  s.players.A.hand = reserves ? ['R02'] : []
-  s.players.A.pile = []
+  fixtureAt(s.players, 'A').hand = reserves ? ['R02'] : []
+  fixtureAt(s.players, 'A').pile = []
   if (first==='A') s = act(battle,s,'pass')
   s = act(battle,s,'activate')
   s = act(battle,s,'attack')
@@ -175,7 +176,7 @@ function wipe(first: string, reserves: boolean) {
   return s
 }
 
-test('Full Command grants the first seat a reinforcement window after an out-of-turn wipe',()=>{
+void test('Full Command grants the first seat a reinforcement window after an out-of-turn wipe',()=>{
   const wiped = wipe('A',true)
   assert.equal(observe(battle,wiped,'spectator').lateWipe,true)
   const next = act(battle,wiped,'pass')
@@ -193,7 +194,7 @@ test('Full Command grants the first seat a reinforcement window after an out-of-
   assert.deepEqual(cap.outcome,{winner:'B',reason:'More pieces'})
 })
 
-test('Full Command lets the second seat deploy before deciding elimination in the same round',()=>{
+void test('Full Command lets the second seat deploy before deciding elimination in the same round',()=>{
   const next = act(battle,wipe('B',true),'pass')
   assert.equal(next.decision,'A')
   assert.equal(next.passes,1)
@@ -204,7 +205,7 @@ test('Full Command lets the second seat deploy before deciding elimination in th
 })
 
 for (const turns of ['reinforce','full'] as const) {
-  test('both AI levels finish and replay '+turns+' on both packs with VP or elimination',()=>{
+  void test('both AI levels finish and replay '+turns+' on both packs with VP or elimination',()=>{
     for (const base of [pack,loadManifest(second)]) {
       for (const mode of ['vp','elimination'] as const) {
         const content = skirmishPack(mode==='vp'?base:directionalPack(base),{...victoryOptions(base),mode},turns)
@@ -234,14 +235,14 @@ for (const turns of ['reinforce','full'] as const) {
   })
 }
 
-test('Tactical uses a second-seat order to save the game after the first side ends its turn',()=>{
+void test('Tactical uses a second-seat order to save the game after the first side ends its turn',()=>{
   const state = create(full,setup(41))
   state.round = full.rules.rounds
   state.pieces = [
     {id:'first',owner:'A',card:'R01',cell:21,hp:4,ready:true},
     {id:'second',owner:'B',card:'S01',cell:25,hp:3,ready:true},
   ]
-  state.players.B.hand = []
+  fixtureAt(state.players, 'B').hand = []
   let next = act(full,state,'pass')
   assert.equal(act(full,next,'pass').outcome?.winner,'A')
   while (!next.outcome) {
@@ -250,6 +251,6 @@ test('Tactical uses a second-seat order to save the game after the first side en
     assert.equal(view.passes,1)
     next = apply(full,next,{seat:view.self,revision:view.revision,action:choose(full,view).id}).state
   }
-  assert.equal(next.players.B.vp,1)
+  assert.equal(fixtureAt(next.players, 'B').vp,1)
   assert.equal(next.outcome.winner,null)
 })

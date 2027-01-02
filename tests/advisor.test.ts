@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { advise, bankForecast } from '../src/advisor'
@@ -9,7 +10,7 @@ import { skirmishPack, victoryOptions } from '../src/victory'
 
 const full=skirmishPack(pack,victoryOptions(pack),'full')
 
-test('The advisor distinguishes the CP bank from ready units and reaction reserves on a real turn',()=>{
+void test('The advisor distinguishes the CP bank from ready units and reaction reserves on a real turn',()=>{
   const game=new Match(full,setup(1))
   while(game.length<75){
     const v=game.view()
@@ -36,11 +37,11 @@ test('The advisor distinguishes the CP bank from ready units and reaction reserv
   assert.equal(advise(full,game.previewUnit(start)),undefined)
 })
 
-test('Both seats get legal plays only, with correct warnings on skips and final rounds',()=>{
+void test('Both seats get legal plays only, with correct warnings on skips and final rounds',()=>{
   for(const seat of ['A','B'])for(const mode of ['classic','reinforce','full'] as const){
     const packForMode=skirmishPack(pack,victoryOptions(pack),mode)
     const state=create(packForMode,setup(9,undefined,seat))
-    const me=state.players[seat]
+    const me=fixtureAt(state.players,seat)
     const advice=()=>advise(packForMode,observe(packForMode,state,seat))!
     me.hand=['N02']
     assert.equal(advice().playable.length,0)
@@ -69,19 +70,19 @@ test('Both seats get legal plays only, with correct warnings on skips and final 
   }
 })
 
-test('CP forecast uses the installed rules and never invents overflow below the limit',()=>{
+void test('CP forecast uses the installed rules and never invents overflow below the limit',()=>{
   const custom={...pack,rules:{...pack.rules,bank:3}}
   assert.deepEqual(bankForecast(custom,1,2),{cp:2,limit:3,saved:2,excess:0,last:false})
   assert.equal(bankForecast(custom,1,6).excess,3)
 })
 
-test('The advisor hides options during pending reactions and ignores VP-only sites in Elimination',()=>{
+void test('The advisor hides options during pending reactions and ignores VP-only sites in Elimination',()=>{
   const elimination=skirmishPack(pack,{...victoryOptions(pack),mode:'elimination'},'full')
   const s=create(elimination,setup(1))
   s.pieces.push({id:'r',owner:'A',card:'R06',cell:14,hp:3,ready:true})
   const view=()=>observe(elimination,s,'A')
   assert.equal(advise(elimination,view())!.routes.some(r=>r.cell===21),false)
-  s.pieces[0].cell=17
+  fixtureAt(s.pieces, 0).cell=17
   assert.deepEqual(advise(elimination,view())!.routes.map(r=>r.cell),[24])
   s.round=elimination.rules.rounds
   assert.deepEqual(advise(elimination,view())!.routes,[])

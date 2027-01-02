@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {choose} from '../src/bot'
@@ -12,7 +13,7 @@ function pass(game:Match) {
   game.play({seat:v.self,revision:v.revision,action:v.legal.find(a=>a.kind==='pass')!.id})
 }
 
-test('A plan can be edited and cancelled. Only a legal, unchanged prefix can commit',()=>{
+void test('A plan can be edited and cancelled. Only a legal, unchanged prefix can commit',()=>{
   const game=new Match(full,setup(3)), initial=game.snapshot()
   const plan=new OrderPlan(full,game.view())
   assert.throws(()=>new OrderPlan(pack,new Match(pack,setup(3)).view()))
@@ -21,7 +22,7 @@ test('A plan can be edited and cancelled. Only a legal, unchanged prefix can com
   const a=plan.view().legal.find(a=>a.kind==='deploy')!
   assert.throws(()=>plan.queue({...a,cell:48}))
   plan.queue(a)
-  assert.equal(plan.view().players.B.handCount,game.view().players.B.handCount)
+  assert.equal(fixtureAt(plan.view().players, 'B').handCount,fixtureAt(game.view().players, 'B').handCount)
   assert.equal(plan.view().hand.length,game.view().hand.length-1)
   assert.throws(()=>plan.trim(-1))
   plan.trim(0)
@@ -38,10 +39,10 @@ test('A plan can be edited and cancelled. Only a legal, unchanged prefix can com
   assert.throws(()=>undoOrder(full,next,'B',0))
 })
 
-test('Two units can move and guard. Undo restores the exact branch, readiness and AP',()=>{
+void test('Two units can move and guard. Undo restores the exact branch, readiness and AP',()=>{
   const parent=new Match(full,setup(3))
   for(const [name,cell] of [['Response Operative',0],['Recon Specialist',3]] as const){
-    const order=parent.view().legal.find(a=>a.kind==='deploy'&&a.cell===cell&&full.cards[a.card!].name===name)!
+    const order=parent.view().legal.find(a=>a.kind==='deploy'&&a.cell===cell&&fixtureAt(full.cards, a.card!).name===name)!
     parent.play({revision:parent.length,seat:'A',action:order.id})
   }
   pass(parent);pass(parent)
@@ -66,7 +67,7 @@ test('Two units can move and guard. Undo restores the exact branch, readiness an
   assert.equal(parent.id,id)
 })
 
-test('A predicted shot never declines protection. A real reaction seals undo and the remaining draft',()=>{
+void test('A predicted shot never declines protection. A real reaction seals undo and the remaining draft',()=>{
   const rules=skirmishPack(pack,{...victoryOptions(pack),mode:'elimination',rounds:20},'full',true)
   const game=new Match(rules,setup(5))
   while(game.length<19){
@@ -75,7 +76,7 @@ test('A predicted shot never declines protection. A real reaction seals undo and
   }
   const plan=new OrderPlan(rules,game.view()), before=game.snapshot()
   plan.queue(plan.view().legal.find(a=>a.kind==='attack'&&a.autoGuard)!)
-  assert.equal(plan.lines[0].pause,true)
+  assert.equal(fixtureAt(plan.lines, 0).pause,true)
   assert.equal(plan.view().decision,'A')
   plan.queue(plan.view().legal.find(a=>a.kind==='guard'||a.kind==='finish'||a.kind==='deploy')!)
   const {next,count,remaining}=plan.commit(game)

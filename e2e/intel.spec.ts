@@ -1,3 +1,4 @@
+import { withoutWebGL2, writeStorage, readSave } from './browser'
 import { test, expect, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,7 +14,7 @@ const file=pathToFileURL(resolve('dist/Command.html')).href
 const intel=(page:Page)=>page.locator('[data-do=intel]')
 const toggle=(page:Page)=>page.locator('[data-do=threats]')
 const reveal=(page:Page)=>page.click('#veil [data-do=reveal]')
-const save=(page:Page)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).position.tape,saveKey)
+const save=async(page:Page)=>(await readSave(page)).position.tape
 const shot=(page:Page)=>page.locator('[data-cell="24"]')
 
 async function resume(page:Page,wind:boolean){
@@ -29,7 +30,7 @@ async function resume(page:Page,wind:boolean){
   await page.context().setOffline(true)
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto(file)
-  await page.evaluate(([key,data])=>localStorage.setItem(key,data),[saveKey,JSON.stringify(session)])
+  await writeStorage(page,saveKey,JSON.stringify(session))
   await page.reload()
   await reveal(page)
   return game.exportPrivate()
@@ -37,12 +38,7 @@ async function resume(page:Page,wind:boolean){
 
 test('Overhead threat inspection and forecast cost no orders, reveal no cards and clear on handoff',async({page})=>{
   await page.setViewportSize({width:320,height:568})
-  await page.addInitScript(()=>{
-    const get=HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-      return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   const original=await resume(page,false)
   await toggle(page).click()
   await expect(toggle(page)).toHaveAttribute('aria-pressed','true')

@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import type {Pack} from './types'
 import {objectives} from './geometry'
 import {crew,describeMission,missions,report} from './campaign'
@@ -25,12 +27,14 @@ function locations(pack:Pack){
 function frame(game:Match,revision:number,pack:Pack){
   const {sites,pos}=locations(pack)
   const v=game.at(revision,'spectator')
-  const seats=Object.fromEntries(Object.values(v.players).map(p=>[p.id,{
-    cp:p.cp,vp:p.vp,hp:v.pieces.reduce((sum,u)=>sum+(u.owner===p.id?u.hp:0),0)
-  }]))
+  const totals=(id:string)=>{
+    const p=required(v.players[id],'duel seat')
+    return {cp:p.cp,vp:p.vp,hp:v.pieces.reduce((sum,u)=>sum+(u.owner===p.id?u.hp:0),0)}
+  }
+  const seats={A:totals('A'),B:totals('B')}
   const control=Object.fromEntries(sites.map(cell=>{
     const piece=v.pieces.find(p=>p.cell===cell)
-    return [pos(cell),piece&&mobile(pack.cards[piece.card])?piece.owner:null]
+    return [pos(cell),piece&&mobile(cardById(pack.cards,piece.card))?piece.owner:null]
   }))
   return {revision,round:v.round,seats,control,pieces:v.pieces,outcome:v.outcome}
 }
@@ -65,27 +69,28 @@ function line(game:Match,tape:Transcript,common:number,pack:Pack){
 // rounds, and a partially played line can still be waiting for its first score.
 function roundDifference(left:DebriefRound[],right:DebriefRound[],elimination:boolean){
   for(let i=0;i<Math.min(left.length,right.length);i++){
-    const a=left[i],b=right[i]
+    const a=required(left[i],'original round'),b=required(right[i],'branch round')
     if(a.round!==b.round)throw Error('Incompatible scoring rounds.')
     const rows:{label:string;original:string;branch:string}[]=[]
     if(elimination){
-      const force=(r:DebriefRound,id:string)=>{
+      const force=(r:DebriefRound,id:'A'|'B')=>{
         const {count,hp}=r.forces[id]
         return count+' in play · '+hp+' HP'
       }
-      for(const seat of ['A','B']){
+      for(const seat of ['A','B'] as const){
         const original=force(a,seat),branch=force(b,seat)
         if(original!==branch)rows.push({label:seat,original,branch})
       }
     }else{
       const scored=(site:DebriefRound['sites'][number])=>site.vp?site.owner+' +'+site.vp+' VP':'Open'
       for(const [j,site] of a.sites.entries()){
-        const original=scored(site),branch=scored(b.sites[j])
+        const original=scored(site),branch=scored(required(b.sites[j],'corresponding scoring site'))
         if(original!==branch)rows.push({label:site.label,original,branch})
       }
     }
     if(rows.length)return {round:a.round,rows}
   }
+  return undefined
 }
 
 // A child can repeat the original's choices long after its declared fork.
@@ -96,12 +101,12 @@ export function compare(original:Match,branch:Match){
   const rules=original.contentPack()
   const left=Match.load(rules,a),right=Match.load(rules,b)
   if(a.initial!==b.initial||a.setup.seed!==b.setup.seed||a.setup.first!==b.setup.first||
-      a.setup.seats.some((s,i)=>s.deck!==b.setup.seats[i].deck)){
+      a.setup.seats.some((s,i)=>s.deck!==b.setup.seats[i]?.deck)){
     throw Error('Choose two recordings with the same opening.')
   }
   let common=0
   while(common<Math.min(left.length,right.length)){
-    const x=a.steps[common],y=b.steps[common]
+    const x=required(a.steps[common],'original decision'),y=required(b.steps[common],'branch decision')
     if(x.command.seat!==y.command.seat||x.command.action!==y.command.action||x.hash!==y.hash)break
     common++
   }
@@ -163,7 +168,7 @@ function impact(data:Comparison,pack:Pack){
     return {label,seat,original,branch,gap:Math.abs(original-branch)}
   }))
   const best=totals.sort((x,y)=>y.gap-x.gap)[0]
-  if(!best.gap)return 'Site totals matched after the split, but the points came in different rounds.'
+  if(!best?.gap)return 'Site totals matched after the split, but the points came in different rounds.'
   return 'After the split, '+best.seat+' earned '+best.original+' VP at '+best.label+' in the original and '+best.branch+' VP in the branch.'
 }
 
@@ -187,7 +192,7 @@ function table(data:Comparison,stage:'after'|'latest',pack:Pack){
   for(const unit of before.pieces){
     const hp=(f:Frame)=>f.pieces.find(u=>u.id===unit.id)?.hp??0
     if(hp(original.after)!==unit.hp||hp(branch.after)!==unit.hp){
-      rows.push(row(pack.cards[unit.card].name+' HP · '+pos(unit.cell),f=>String(hp(f))))
+      rows.push(row(cardById(pack.cards,unit.card).name+' HP · '+pos(unit.cell),f=>String(hp(f))))
     }
   }
   for(const key of ['hp','cp','vp'] as const){
@@ -198,11 +203,11 @@ function table(data:Comparison,stage:'after'|'latest',pack:Pack){
     rows.push(row((key==='hp'?'Total HP':key.toUpperCase())+' · A / B',f=>f.seats.A[key]+' / '+f.seats.B[key]))
   }
   for(const cell of [relay,...sites.filter(n=>n!==relay)]){
-    if(pack.rules.elimination&&pack.map.tiles[cell]!=='relay')continue
+    if(cell===undefined||(pack.rules.elimination&&pack.map.tiles[cell]!=='relay'))continue
     rows.push(row(pos(cell)+' control',f=>f.control[pos(cell)]??'Open'))
   }
   return `<table aria-label="${stage==='after'?'After next order':'Latest positions'} compared to the shared position">
-    <thead><tr><th scope="col">Decision</th>${['Shared','Original','Branch'].map((heading,i)=>'<th scope="col">'+heading+'<br>'+frames[i].revision+'</th>').join('')}</tr></thead>
+    <thead><tr><th scope="col">Decision</th>${['Shared','Original','Branch'].map((heading,i)=>'<th scope="col">'+heading+'<br>'+required(frames[i],'comparison frame').revision+'</th>').join('')}</tr></thead>
     <tbody>${rows.join('')}</tbody></table>`
 }
 

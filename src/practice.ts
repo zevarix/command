@@ -36,7 +36,7 @@ export class Practice {
   readonly lesson:Lesson
   readonly original:Match
   #match:Match
-  #choice?:string
+  #choice:string|undefined
   #feedback=''
   #success=false
 
@@ -47,7 +47,11 @@ export class Practice {
     this.lesson=lesson
     this.original=Match.load(pack,recording as Transcript)
     this.#match=this.#start()
-    if(history.length)this.play(history[0])
+    if(history.length){
+      const action:unknown=history[0]
+      if(typeof action!=='string')throw Error('Invalid practice history')
+      this.play(action)
+    }
   }
 
   get id(){return this.lesson.id}
@@ -100,13 +104,14 @@ export class Practice {
       follow(game,'pass')
     }
     const after=game.view('A')
-    const player=after.players.A
+    const player=after.players['A'],previous=before.players['A']
+    if(!player||!previous)throw Error('Missing practice seat')
     switch(this.id){
       case 'hold':{
         const target=before.pieces.find(p=>p.id===before.pending!.target)!
         const survivor=after.pieces.find(p=>p.id===target.id)
         const damage=target.hp-(survivor?.hp??0)
-        const cost=before.players.A.cp-player.cp
+        const cost=previous.cp-player.cp
         this.#success=!!survivor
         this.#feedback=cost+' CP spent · '+damage+' damage. '+(survivor
           ? 'Recon holds D4 with '+survivor.hp+' HP but is slowed.'
@@ -115,14 +120,14 @@ export class Practice {
       }
       case 'deploy':
         this.#success=true
-        this.#feedback='Recon landed at '+coordinate(order.cell!)+' for '+(before.players.A.cp-player.cp)+' CP. New units wait until next round. Security acts now.'
+        this.#feedback='Recon landed at '+coordinate(order.cell!)+' for '+(previous.cp-player.cp)+' CP. New units wait until next round. Security acts now.'
         break
       case 'initiative':
         this.#success=true
         this.#feedback='Two passes scored the round. Security goes first in round '+after.round+'. Your units are ready. You have '+player.cp+' CP.'
         break
       case 'score':{
-        const points=player.vp-before.players.A.vp
+        const points=player.vp-previous.vp
         this.#success=points>0
         this.#feedback=this.#success
           ? 'D4 earned '+points+' VP and 1 extra CP. You start the round with '+player.cp+' CP.'

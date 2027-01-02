@@ -1,4 +1,5 @@
 /** Offline, paired experiments only. No alternate state is saved as a v1 recording. */
+import { required } from '../src/required'
 import { pathToFileURL } from 'node:url'
 import { choose } from '../src/bot'
 import { apply, create, observe } from '../src/engine'
@@ -15,8 +16,8 @@ export function play(fixture: Fixture, bonus: 0 | 1) {
   const { seed, decks, first, bots } = fixture
   const second = other(first)
   let state = create(pack, setup(seed, decks, first))
-  state.players[second].cp += bonus
-  const start = [state.players[first].cp, state.players[second].cp]
+  required(state.players[second], 'second player').cp += bonus
+  const start = [required(state.players[first], 'opening player').cp, required(state.players[second], 'second player').cp]
   const opening: string[] = []
   let secondDeploys = 0, passes = 0, passesWithPlay = 0
   let secondCard = '', firstCard = '', secondColumn = ''
@@ -34,14 +35,14 @@ export function play(fixture: Fixture, bonus: 0 | 1) {
       if (action.kind === 'pass') {
         passes++
         if (view.legal.some(a => a.kind !== 'pass')) passesWithPlay++
-        if (state.passes === 1) secondBank = Math.min(pack.rules.bank, state.players[second].cp)
+        if (state.passes === 1) secondBank = Math.min(pack.rules.bank, required(state.players[second], 'second player').cp)
       }
       if (action.kind === 'deploy') {
         if (view.self === second) {
           secondDeploys++
-          secondCard ||= action.card!
+          secondCard ||= required(action.card, 'deployed card')
           secondColumn ||= col
-        } else firstCard ||= action.card!
+        } else firstCard ||= required(action.card, 'deployed card')
       }
     }
     const next = apply(pack, state, { seat: view.self, revision: view.revision, action: action.id })
@@ -54,8 +55,8 @@ export function play(fixture: Fixture, bonus: 0 | 1) {
   return {
     start, opening, firstCard, secondCard, secondColumn, secondDeploys, secondBank, passes, passesWithPlay, secondD4,
     firstScore: winner === null ? 0.5 : Number(winner === first),
-    responseScore: winner === null ? 0.5 : Number(state.players[winner].deck === 'response'),
-    firstVpMargin: state.players[first].vp - state.players[second].vp,
+    responseScore: winner === null ? 0.5 : Number(required(state.players[winner], 'winner').deck === 'response'),
+    firstVpMargin: required(state.players[first], 'opening player').vp - required(state.players[second], 'second player').vp,
     rounds: state.round, decisions: state.revision, stateHash: hash(state),
   }
 }
@@ -138,7 +139,7 @@ export function study(start = 129, count = 128, details = false) {
       || start < 0 || start + count - 1 > 0xffffffff) throw Error('Use a valid seed range and 1–256 seeds')
   const groups = Array.from({ length: count }, (_, i) => pairedSeed(start + i))
   const filter = (predicate: (p: Pair) => boolean) => summarize(groups.map(g => g.filter(predicate)))
-  const orders = [...new Set(groups[0].map(p => p.order))]
+  const orders = [...new Set(required(groups[0], 'first seed group').map(p => p.order))]
   return {
     format: 'command.openings/1', ranked: false, content: hash(pack), rules: pack.rules.id + '@' + pack.rules.version,
     start, count, games: groups.flat().length * 2,

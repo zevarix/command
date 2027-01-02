@@ -5,7 +5,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import { esc, icon } from '../ui'
 import { orderTips } from '../defense'
 import { Duel } from './client-table'
-import type { Command, ReportReason, RoomState } from './wire'
+import { fields, roomState, type Command, type ReportReason, type RoomState } from './wire'
 import './client.css'
 import { pilot } from './client-pilot'
 
@@ -43,7 +43,7 @@ function clearSeat() {
   hideTip()
   main.replaceChildren()
   duel.mount(main,{phase:'lobby',packs:[],stamp:''})
-  delete main.dataset.phase
+  delete main.dataset['phase']
 }
 
 function say(message = '', action?: 'retry' | 'reload') {
@@ -111,7 +111,7 @@ function clock() {
 function draw() {
   if (!state) return
   hideTip()
-  main.dataset.phase = state.phase
+  main.dataset['phase'] = state.phase
   main.innerHTML = state.phase === 'lobby' ? lobby(state)
     : state.phase === 'waiting' ? waiting(state)
     : duel.render(state) + controls(state)
@@ -152,9 +152,10 @@ async function request(command?: Command, watch = false) {
       signal: current.signal, cache: 'no-store',
       ...(command ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(command)} : {})
     })
-    const result = response.status === 204 ? undefined : await response.json()
+    const result: unknown = response.status === 204 ? undefined : await response.json()
     if (current !== active) return
     if (!response.ok) {
+      const message = fields(result) && typeof result['error'] === 'string' && result['error'] ? result['error'] : undefined
       if (online && (response.status === 401 || response.status === 403)) {
         clearSeat()
         main.inert=true
@@ -164,7 +165,7 @@ async function request(command?: Command, watch = false) {
       if (online && (response.status===429||response.status===503)) {
         dialog.close()
         if(state?.phase!=='lobby'||!command)main.inert=true
-        say(result?.error||'Pilot unavailable.', 'retry')
+        say(message ?? 'Pilot unavailable.', 'retry')
         return
       }
       if (response.status === 401) {
@@ -173,16 +174,19 @@ async function request(command?: Command, watch = false) {
         return
       }
       if (response.status === 503 && !command) throw Error('Unavailable')
-      say(result.error)
+      say(message ?? 'Room unavailable.')
       // Another tab or a timeout may have changed the seat while we were acting.
       if (command && (response.status === 409 || state?.room)) {
-        retryTimer = window.setTimeout(() => request(), 150)
+        retryTimer = window.setTimeout(() => void request(), 150)
       } else if (!command) throw Error('Unavailable')
       return
     }
     if (reconnecting || main.inert || !watch) { reconnecting = false; main.inert = false; say() }
     failures = 0
-    if (result) apply(result)
+    if (response.status !== 204) {
+      if (!roomState(result)) throw Error('Invalid room response')
+      apply(result)
+    }
     poll = !!state?.room && state.phase !== 'lobby'
   } catch {
     if (current !== active) return
@@ -192,7 +196,7 @@ async function request(command?: Command, watch = false) {
     say('Connection interrupted. Checking the latest position…', 'retry')
     // Re-read before enabling input. Never resend an ambiguous order.
     const delay = Math.min(15000, 3000 * 2 ** Math.min(failures++, 3) + Math.random() * 800)
-    if(!online||failures<3)retryTimer = window.setTimeout(() => request(), delay)
+    if(!online||failures<3)retryTimer = window.setTimeout(() => void request(), delay)
   } finally {
     clearTimeout(timer)
     if (current === active) {
@@ -202,11 +206,11 @@ async function request(command?: Command, watch = false) {
         // One read at result expiry instead of polling an idle scoreboard.
         // If this machine's clock runs ahead of the server, back off.
         const untilLobby = (state.expires ?? Date.now()) - Date.now()
-        retryTimer = window.setTimeout(() => request(undefined, true),
+        retryTimer = window.setTimeout(() => void request(undefined, true),
           untilLobby > 0 ? Math.min(301000, untilLobby + 250) : 15000)
       } else if (poll) {
         const waitingForMe = state?.phase==='playing' && state.view?.decision===state.view?.self
-        retryTimer = window.setTimeout(() => request(undefined, true), online ? (waitingForMe ? 8000 : 2300) : 60)
+        retryTimer = window.setTimeout(() => void request(undefined, true), online ? (waitingForMe ? 8000 : 2300) : 60)
       }
     }
   }
@@ -234,10 +238,11 @@ main.addEventListener('submit', e => {
   if (!/^[\da-f]{12}$/i.test(invite)) return say('Enter the 12 characters from the private room.')
   void request({type:'join', pack:chosen(), invite:invite.toUpperCase()})
 })
-app.addEventListener('click', async e => {
+app.addEventListener('click', e => void onClick(e))
+async function onClick(e: MouseEvent) {
   const button = (e.target as Element).closest('button')
   if (!button) return
-  if (button.dataset.do==='logout'&&online){
+  if (button.dataset['do']==='logout'&&online){
     button.disabled=true
     clearTimeout(retryTimer)
     active?.abort()
@@ -282,8 +287,12 @@ app.addEventListener('click', async e => {
     const command = duel.click(state, button, draw)
     if (command) return request(command)
   }
+}
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return
+  if (online) location.reload()
+  else void request()
 })
-window.addEventListener('pageshow', e => { if (e.persisted) online ? location.reload() : void request() })
 window.setInterval(clock, 1000)
 if(online){
   online.welcome(main,()=>{

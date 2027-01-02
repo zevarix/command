@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import type { Action, Observation, Pack, Piece } from './types'
 import { distance, objectives, paths, visible } from './geometry'
 import { aspect, aspectModifier } from './facing'
@@ -5,7 +7,7 @@ import { mobile } from './rules/choices'
 import { hasDeployed, hitPoints } from './rules/elimination'
 
 export type Timing = 'current' | 'refresh'
-export type Threat = {piece:Piece, via:'direct'|'move'|'brace', from:number}
+export interface Threat {piece:Piece, via:'direct'|'move'|'brace', from:number}
 
 // In Full Command the opening side cannot act again after handing over.
 // A pass in alternating play does not have that effect.
@@ -25,7 +27,7 @@ function* opportunities(pack:Pack,v:Observation,seat:string,timing:Timing) {
     if(!refresh&&!p.ready&&!a)continue
     const ap=a?.ap??(p.disrupted?1:2)
     if(ap<1)continue
-    const card=pack.cards[p.card]
+    const card=cardById(pack.cards,p.card)
     const steps=Math.max(1,card.mov-Number(!!(a?a.slowed:p.slowed)))
     const cells=!a?.moved&&card.mov>0
       ?[...paths(pack.map,obstacles,p.cell,steps,card.effect==='hover').keys()]:[]
@@ -88,6 +90,7 @@ export function threatLayers(pack:Pack,v:Observation,enemy:string){
 export function scoreProjection(pack:Pack,v:Observation){
   const {rules,map,cards}=pack
   const [a,b]=Object.keys(v.players)
+  if(!a||!b)throw Error('Expected two players')
   const cap=v.round>=rules.rounds
   const coverage=(s:string)=>({
     shots:threatMap(pack,v,s,'current'), reachable:reachableSites(pack,v,s,'current'),
@@ -95,7 +98,7 @@ export function scoreProjection(pack:Pack,v:Observation){
   const A=coverage(a),B=coverage(b)
   const sites=objectives(map).filter(cell=>!rules.elimination||map.tiles[cell]==='relay').map(cell=>{
     const holder=v.pieces.find(p=>p.cell===cell)
-    const owner=holder&&mobile(cards[holder.card])?holder.owner:undefined
+    const owner=holder&&mobile(cardById(cards,holder.card))?holder.owner:undefined
     const shot=owner===a?B.shots.has(cell):owner===b?A.shots.has(cell):false
     const reach=holder?[]:[...(A.reachable.has(cell)?[a]:[]),...(B.reachable.has(cell)?[b]:[])]
     return {cell,owner,occupied:!!holder,shot,reach,relay:map.tiles[cell]==='relay'}
@@ -103,7 +106,7 @@ export function scoreProjection(pack:Pack,v:Observation){
   const side=(seat:string)=>{
     const force=v.pieces.filter(p=>p.owner===seat)
     const claimed=sites.filter(site=>site.owner===seat)
-    const vp=v.players[seat].vp
+    const vp=required(v.players[seat],'player').vp
     const gain=rules.elimination||v.outcome?0:claimed.length
     return {seat,count:force.length,hp:hitPoints(force),vp,gain,total:vp+gain,relay:claimed.some(site=>site.relay)}
   }
@@ -125,9 +128,9 @@ export function shotForecast(pack:Pack,v:Observation,action?:Action){
   const damage=pending?.damage??action?.damage
   if(!attacker||!target||damage===undefined||(!pending&&action?.kind!=='attack'))return
   const {cards,map,rules}=pack
-  const gun=cards[attacker.card]
-  const victim=cards[target.card]
-  const auto=!!(pending?.autoGuard||action?.autoGuard)
+  const gun=cardById(cards,attacker.card)
+  const victim=cardById(cards,target.card)
+  const auto=!!(pending?.autoGuard??action?.autoGuard)
   const secondary=v.pieces.find(p=>p.id===(pending?.secondary??action?.secondary))
   const angle=rules.facing?aspect(target,attacker.cell,map.width):undefined
   const modifier=angle?aspectModifier(target,attacker.cell,map.width):0
@@ -137,19 +140,19 @@ export function shotForecast(pack:Pack,v:Observation,action?:Action){
   const cover=terrain&&!ignores
   // A pending automatic Guard already set target.guard for Shield Link.
   const guard=!!target.guard&&!auto
-  const defense=v.players[target.owner]
+  const defense=required(v.players[target.owner],'defending player')
   const options:{name:string,damage:number,cost:number,possible:boolean}[]=[]
   if(pending&&v.self===target.owner){
     for(const a of v.legal){
       if(a.kind!=='react'||a.damage===undefined||options.some(o=>o.name===a.label&&o.damage===a.damage))continue
-      options.push({name:a.label,cost:a.card?cards[a.card].cost:0,damage:a.damage,possible:false})
+      options.push({name:a.label,cost:a.card?cardById(cards,a.card).cost:0,damage:a.damage,possible:false})
     }
   }else if(!defense.reacted){
-    const link=!guard&&!auto&&v.pieces.some(p=>p.owner===target.owner&&cards[p.card].effect==='link'&&distance(map,p.cell,target.cell)===1)
+    const link=!guard&&!auto&&v.pieces.some(p=>p.owner===target.owner&&cardById(cards,p.card).effect==='link'&&distance(map,p.cell,target.cell)===1)
     if(link)options.push({name:'Shield link',cost:0,damage:Math.max(1,damage-1),possible:false})
     const deck=pack.decks[defense.deck]??[]
     const count=(ids:string[],card:string)=>ids.filter(id=>id===card).length
-    const coverCard=deck.map(id=>cards[id]).find(c=>c.effect==='cover'&&c.cost<=defense.cp&&
+    const coverCard=deck.map(id=>cardById(cards,id)).find(c=>c.effect==='cover'&&c.cost<=defense.cp&&
       count(deck,c.id)>count(defense.discard,c.id))
     if(coverCard&&defense.handCount)options.push({name:coverCard.name,cost:coverCard.cost,damage:Math.max(1,damage-2),possible:true})
   }

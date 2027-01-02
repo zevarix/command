@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import { test, expect, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,12 +20,7 @@ async function deploy(p:Page,name:string,cell:number) {
 }
 async function setup(p:Page,mode:string) {
   await p.context().setOffline(true)
-  await p.addInitScript(()=>{
-    const get=HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-      return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])
-    }})
-  })
+  await p.addInitScript(withoutWebGL2)
   await p.goto(pathToFileURL(resolve('dist/Command.html')).href)
   await p.click('#navbuttons [data-do=menu]')
   await p.selectOption('[name=seatB]','human')

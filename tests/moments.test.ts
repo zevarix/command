@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {choose} from '../src/bot'
@@ -34,7 +35,7 @@ function spectator(game:Match):Match {
         target.events(end,start).map(({kind,cell})=>({kind,cell,text:'hidden'}))
       if (field==='at') return (at:number,seat:string)=>{
         assert.equal(seat,'spectator')
-        return new Proxy(target.at(at,seat),{get(view,key) {
+        return new Proxy(target.at(at,seat),{get(view,key):unknown {
           assert.ok(key!=='legal' && key!=='hand')
           return Reflect.get(view,key)
         }})
@@ -67,12 +68,12 @@ function check(game:Match) {
       assert.equal(point.decision,seat)
       assert.equal(point.round,round)
       assert.equal(!!point.pending,kind==='defense')
-      assert.ok(point.pending || !point.activation)
+      assert.ok(Boolean(point.pending) || !point.activation)
       if (rules.elimination) {
         assert.ok(!['site','pass'].includes(kind))
         assert.doesNotMatch(moment.title+' '+moment.detail,/scor|vp|site/i)
       }
-      const alternative=point.legal.find(a=>a.id!==original.steps[revision].command.action)
+      const alternative=point.legal.find(a=>a.id!==fixtureAt(original.steps, revision).command.action)
       assert.ok(alternative)
       fork.play({revision,seat,action:alternative.id})
       assert.equal(fork.length,revision+1)
@@ -81,14 +82,14 @@ function check(game:Match) {
   assert.deepEqual(game.exportPrivate(),original)
 }
 
-test('both relay lines highlight the same pending defense, with free selection for the attacker',()=>{
+void test('both relay lines highlight the same pending defense, with free selection for the attacker',()=>{
   for (const tape of [cover,decline]) {
     const game=Match.load(pack,tape as Transcript)
-    const [defense]=moments(game,'A')
+    const defense=fixtureAt(moments(game,'A'),0)
     assert.equal(defense.revision,15)
     assert.equal(defense.title,'Defend D4')
     assert.match(defense.detail,/3 damage with 3 HP/)
-    assert.equal(moments(game,'B')[0].revision,13)
+    assert.equal(fixtureAt(moments(game,'B'), 0).revision,13)
     const deploy=moments(game,'A').find(m=>m.kind==='deploy')
     assert.equal(deploy?.revision,tape===cover?17:undefined)
     assert.ok(moments(game,'A').some(m=>m.round>=5))
@@ -96,7 +97,7 @@ test('both relay lines highlight the same pending defense, with free selection f
   }
 })
 
-test('deployment timing points to a ready unit before the handoff, at most once per side',()=>{
+void test('deployment timing points to a ready unit before the handoff, at most once per side',()=>{
   const game=new Match(pack,setup(1,Object.keys(pack.decks)))
   while (!game.result) {
     const {decision,legal}=game.view()
@@ -106,22 +107,22 @@ test('deployment timing points to a ready unit before the handoff, at most once 
   for (const seat of ['A','B'] as const) {
     const deployments=moments(spectator(game),seat).filter(m=>m.kind==='deploy')
     assert.equal(deployments.length,1)
-    const [{revision,detail}]=deployments
+    const {revision,detail}=fixtureAt(deployments,0)
     const fork=game.fork(revision)
     const ready=fork.view().legal.filter(a=>a.kind==='activate')
     assert.equal(ready.length,seat==='A'?2:1)
-    assert.equal(game.events(revision+1,revision)[0].kind,'deploy')
+    assert.equal(fixtureAt(game.events(revision+1,revision), 0).kind,'deploy')
     const next=game.at(revision+1,'spectator').decision
     assert.notEqual(next,seat)
     assert.ok(detail.includes('handed the turn to '+next))
     assert.ok(detail.includes(seat+' had '+ready.length+(ready.length===1?' unit':' units')+' ready'))
-    const guard=fork.previewUnit(ready[0]).legal.find(a=>a.kind==='guard')!
-    fork.playUnit(ready[0],guard)
+    const guard=fork.previewUnit(fixtureAt(ready, 0)).legal.find(a=>a.kind==='guard')!
+    fork.playUnit(fixtureAt(ready, 0),guard)
     assert.equal(fork.length,revision+2)
   }
 })
 
-test('retained deployments never imply a handoff and skipping an order differs from ending a turn',()=>{
+void test('retained deployments never imply a handoff and skipping an order differs from ending a turn',()=>{
   for (const turns of ['full','reinforce'] as const) {
     const game=new Match(skirmishPack(pack,victoryOptions(pack),turns),setup(275))
     let retained=-1
@@ -150,7 +151,7 @@ test('retained deployments never imply a handoff and skipping an order differs f
   }
 })
 
-test('passes are offered only with visible reach from an available unit, with no repeated prompts',()=>{
+void test('passes are offered only with visible reach from an available unit, with no repeated prompts',()=>{
   const game=Match.load(pack,cover as Transcript)
   const branch=complete(game.fork(1),true)
   const options=moments(branch,'A')
@@ -169,11 +170,11 @@ test('passes are offered only with visible reach from an available unit, with no
   assert.deepEqual(moments(game,'spectator' as 'A'),[])
 })
 
-test('missions, directional Elimination and a narrow Workshop board produce legal private forks',()=>{
+void test('missions, directional Elimination and a narrow Workshop board produce legal private forks',()=>{
   const custom=structuredClone(second)
   custom.id='custom.narrows'
   custom.map.width=5
-  custom.map.tiles=Array(25).fill('floor')
+  custom.map.tiles=Array.from({length:25},()=> 'floor' as const)
   custom.map.tiles[12]='relay'
   custom.map.deployment={A:[0,1,2,3,4],B:[20,21,22,23,24]}
   assertCustom(custom)
@@ -182,7 +183,7 @@ test('missions, directional Elimination and a narrow Workshop board produce lega
   for (const content of [cloud,loadManifest(custom),elimination]) {
     const game=complete(new Match(content,setup(7,Object.keys(content.decks))))
     check(game)
-    check(complete(game.fork(moments(game,'A')[0].revision)))
+    check(complete(game.fork(fixtureAt(moments(game,'A'), 0).revision)))
   }
   check(complete(beginMission(undefined,7)))
 })

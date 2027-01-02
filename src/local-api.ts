@@ -22,7 +22,7 @@ function valid(value: unknown): value is Submission {
   const body = value as Record<string, unknown>
   return Object.keys(body).length === 5
     && ['match', 'content', 'seat', 'action'].every(key => typeof body[key] === 'string')
-    && Number.isSafeInteger(body.revision) && Number(body.revision) >= 0
+    && Number.isSafeInteger(body['revision']) && Number(body['revision']) >= 0
 }
 
 function send(res: ServerResponse, status: number, result: object) {
@@ -44,7 +44,7 @@ export async function startLocalMatch(source: Pack, setup: Setup) {
     if (req.headers.host !== '127.0.0.1:' + req.socket.localPort || req.headers.origin !== undefined)
       return fail(403, 'Local clients only')
     const seat = [...tokens].find(([, token]) => req.headers.authorization === 'Bearer ' + token)?.[0]
-    if (!seat || req.headersDistinct.authorization?.length !== 1) return fail(401, 'Unauthorized')
+    if (!seat || req.headersDistinct['authorization']?.length !== 1) return fail(401, 'Unauthorized')
 
     if (req.headers['transfer-encoding'] || req.headers['content-encoding']) return fail(400, 'Invalid framing')
     const size = Number(req.headers['content-length'] ?? 0)
@@ -65,7 +65,10 @@ export async function startLocalMatch(source: Pack, setup: Setup) {
     let body: unknown
     try {
       const chunks: Buffer[] = []
-      for await (const chunk of req) chunks.push(chunk)
+      for await (const chunk of req) {
+        if(!Buffer.isBuffer(chunk))return fail(400,'Invalid body')
+        chunks.push(chunk)
+      }
       body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
     } catch {
       return fail(400, 'Invalid JSON')

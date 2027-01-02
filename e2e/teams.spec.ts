@@ -1,3 +1,4 @@
+import { withoutWebGL2, writeStorage } from './browser'
 import {test,expect,type Page} from '@playwright/test'
 import {resolve} from 'node:path'
 import {readdirSync} from 'node:fs'
@@ -21,16 +22,11 @@ const handoff=async(page:Page,pilot:string)=>{
 
 test.use({offline:true,serviceWorkers:'block',reducedMotion:'reduce'})
 test.beforeEach(async({page})=>{
- await page.addInitScript(()=>{
-  const get=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{
-   value:function(id:string,...args:unknown[]){return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])}
-  })
- })
+ await page.addInitScript(withoutWebGL2)
  const root=resolve('artifacts/pages-site'),url='https://zevarix.github.io/command/'
  const files=new Set(readdirSync(root,{recursive:true,encoding:'utf8'}).map(file=>file.replaceAll('\\','/')))
  await page.route('**/*',route=>{
-  const source=route.request().url().split('?')[0]
+  const source=route.request().url().replace(/\?.*$/,'')
   const file=source.slice(url.length)||'index.html'
   return source.startsWith(url)&&files.has(file)?route.fulfill({path:resolve(root,file)}):route.abort()
  })
@@ -75,7 +71,7 @@ test('target defers to teammate, a reloaded handoff restores that reaction, then
  const errors:string[]=[]
  page.on('pageerror',e=>errors.push(e.message))
  const initial=new TeamMatch(pack,{mode:'versus',seed:3,first:'blue'})
- await page.evaluate(([key,tape])=>localStorage.setItem(key,tape),[slot,JSON.stringify(initial.save())])
+ await writeStorage(page,slot,JSON.stringify(initial.save()))
  await menu(page)
  await signal(page,'resume')
  await handoff(page,'A')
@@ -99,7 +95,7 @@ test('target defers to teammate, a reloaded handoff restores that reaction, then
  await order(page,'finish')
  await expect(page.locator('#signal-run')).toHaveAttribute('data-live','3',{timeout:12000})
  // B moves and fires at C. The fresh shuffle may give C or A a reaction.
- const tape=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)!),slot)
+ const tape:unknown=JSON.parse(await page.evaluate(key=>localStorage.getItem(key),slot) ?? 'null')
  const match=TeamMatch.load(pack,tape)
  expect(match.view().mode).toBe('coop')
  const defender=match.view('C').hand[0]==='N02'?'C':match.view('A').hand[0]==='N02'?'A':null
@@ -122,7 +118,7 @@ async function resolveShot(page:Page,defender:'A'|'C'|null){
 test('co-op AI attack handles target Cover, partner Cover and no Cover',async({page})=>{
  for(const [seed,defender] of [[0,'C'],[683,'A'],[2,null]] as const){
   const initial=new TeamMatch(pack,{mode:'coop',seed,first:'blue'})
-  await page.evaluate(([key,tape])=>localStorage.setItem(key,tape),[slot,JSON.stringify(initial.save())])
+  await writeStorage(page,slot,JSON.stringify(initial.save()))
   await menu(page)
   await signal(page,'resume')
   await handoff(page,'A')

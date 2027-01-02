@@ -21,13 +21,13 @@ export function cameraTools() {
 // The HTML grid is always the source of selectable targets, including when
 // projected over 3D. Picking a miniature invokes the same button as Enter.
 export class RoomScene {
-  private board?: Board
-  private surface?: HTMLElement
-  private field?: HTMLElement
+  private board: Board | undefined
+  private surface: HTMLElement | undefined
+  private field: HTMLElement | undefined
   private points: Projection[] = []
   private cells: HTMLButtonElement[] = []
-  private room?: string
-  private view?: Observation
+  private room: string | undefined
+  private view: Observation | undefined
   private selected: number | null = null
   private targets: Action[] = []
   private flat = false
@@ -44,14 +44,14 @@ export class RoomScene {
     this.view = view
     this.cells = []
     for (const button of field.querySelectorAll<HTMLButtonElement>('[data-cell]')) {
-      this.cells[Number(button.dataset.cell)] = button
+      this.cells[Number(button.dataset['cell'])] = button
     }
     this.selected = this.cells.findIndex(b => b.classList.contains('selected'))
     if (this.selected < 0) this.selected = null
     this.targets = [...view.legal.filter(a => a.kind === 'activate'), ...options]
 
     const grid = field.querySelector<HTMLElement>('.board')!
-    grid.addEventListener('focusin', e => this.indicate(Number((e.target as HTMLElement).dataset.cell)))
+    grid.addEventListener('focusin', e => this.indicate(Number((e.target as HTMLElement).dataset['cell'])))
     grid.addEventListener('focusout', () => this.indicate(null))
     grid.addEventListener('keydown', e => this.navigate(e))
     const tools = field.querySelector<HTMLElement>('.view-tools')!
@@ -59,7 +59,7 @@ export class RoomScene {
       const button = (e.target as HTMLElement).closest('button')
       if (!button) return
       e.stopPropagation()
-      if (button.dataset.camera) this.board?.camera(button.dataset.camera as CameraAction)
+      if (button.dataset['camera']) this.board?.camera(button.dataset['camera'] as CameraAction)
       else {
         this.flat = !this.flat
         this.display(pack)
@@ -88,7 +88,7 @@ export class RoomScene {
     }
     if (!this.surface) {
       const surface = this.surface = document.createElement('div')
-      surface.dataset.roomInput = this.view!.self
+      surface.dataset['roomInput'] = this.view!.self
       stage.prepend(surface)
       try {
         const gl = document.createElement('canvas').getContext('webgl2')
@@ -122,7 +122,9 @@ export class RoomScene {
 
   private project() {
     for (const [i, {x,y,size}] of this.points.entries()) {
-      const style = this.cells[i].style
+      const cell = this.cells[i]
+      if (!cell) continue
+      const style = cell.style
       style.left = x + 'px'
       style.top = y + 'px'
       style.setProperty('--size', size + 'px')
@@ -132,7 +134,7 @@ export class RoomScene {
   private indicate = (cell: number | null, implicit = false) => {
     if (!this.field || !this.view) return
     const readout = this.field.querySelector<HTMLElement>('.readout')!
-    readout.textContent = cell !== null ? this.cells[cell]?.title : this.flat || this.unavailable
+    readout.textContent = cell !== null ? this.cells[cell]?.title ?? '' : this.flat || this.unavailable
       ? 'Select a unit or a lit tile. Use arrow keys to move between choices.'
       : 'Drag to rotate · Pinch or scroll to zoom · Hover or hold to inspect'
     if (!this.flat && !this.unavailable) this.board?.update(this.view, this.selected, this.targets, cell, implicit)
@@ -145,16 +147,18 @@ export class RoomScene {
     event.preventDefault()
     const center = (el: HTMLElement) => {
       const r = el.getBoundingClientRect()
-      return [r.x + r.width / 2, r.y + r.height / 2]
+      return {x:r.x + r.width / 2, y:r.y + r.height / 2}
     }
     const from = center(event.target as HTMLElement)
     let best = Infinity
     let next: HTMLButtonElement | undefined
     for (const b of this.cells) {
       if (b.disabled) continue
-      const delta = center(b).map((n,i) => n - from[i])
-      const ahead = delta[direction % 2] * (direction < 2 ? 1 : -1)
-      const side = Math.abs(delta[1 - direction % 2])
+      const to = center(b)
+      const dx = to.x - from.x, dy = to.y - from.y
+      const vertical = direction % 2 === 1
+      const ahead = (vertical ? dy : dx) * (direction < 2 ? 1 : -1)
+      const side = Math.abs(vertical ? dx : dy)
       const cost = ahead + 2 * side
       if (ahead > 1 && cost < best) {
         best = cost

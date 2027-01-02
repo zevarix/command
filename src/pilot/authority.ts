@@ -1,19 +1,11 @@
 import { Rooms, RoomError, type RoomSnapshot } from '../connected/rooms'
+import {fields} from '../connected/wire'
 
 export interface Service {
   url:string
   publicKey:string
   secret:string
   origin:string
-}
-
-interface Gate {
-  ok:boolean
-  error?:'denied'|'conflict'|'closed'|'capacity'|'rate'
-  version:number
-  state:RoomSnapshot|null
-  admit:boolean
-  now_ms:number
 }
 
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
@@ -27,19 +19,24 @@ async function identity(config:Service,token:string) {
   })
   if(result.status>=500||result.status===429)throw Error('Auth unavailable')
   if(!result.ok)throw invalid()
-  const user=await result.json()
-  let claims
-  try{claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}
+  const user:unknown=await result.json()
+  const payload=token.split('.')[1]
+  if(!payload)throw invalid()
+  let claims:unknown
+  try{claims=JSON.parse(atob(payload.replace(/-/g,'+').replace(/_/g,'/')))}
   catch{throw invalid()}
-  if(typeof user?.id!=='string'||!uuid.test(user.id)||user.id!==claims?.sub||
-    typeof claims?.session_id!=='string'||!uuid.test(claims.session_id)||
-    claims.role!=='authenticated'||!Number.isSafeInteger(claims.exp)||claims.exp*1000<=Date.now()||
-    user.is_anonymous!==false||!user.email_confirmed_at)throw invalid()
-  return {p_user:user.id as string,p_session:claims.session_id as string}
+  if(!fields(user)||!fields(claims))throw invalid()
+  const {id,is_anonymous,email_confirmed_at}=user
+  const {session_id,role,sub,exp}=claims
+  if(typeof id!=='string'||!uuid.test(id)||id!==sub||
+    typeof session_id!=='string'||!uuid.test(session_id)||
+    role!=='authenticated'||typeof exp!=='number'||!Number.isSafeInteger(exp)||exp*1000<=Date.now()||
+    is_anonymous!==false||!email_confirmed_at)throw invalid()
+  return {p_user:id,p_session:session_id}
 }
 
-async function bodyOf(req:Request) {
-  if(req.headers.get('content-type')?.split(';')[0].trim()!=='application/json'||!req.body)
+async function bodyOf(req:Request):Promise<unknown> {
+  if(req.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json'||!req.body)
     throw new RoomError(400,'Expected JSON.')
   const reader=req.body.getReader()
   const bytes=new Uint8Array(1024)
@@ -63,7 +60,7 @@ async function bodyOf(req:Request) {
   catch{throw new RoomError(400,'Invalid JSON.')}
 }
 
-function failure(error:Gate['error']):never {
+function failure(error:unknown):never {
   switch(error){
     case 'denied':throw new RoomError(403,'This account or session has no pilot access.')
     case 'capacity':throw new RoomError(503,'Pilot limit reached. Offline play is available.')
@@ -75,7 +72,7 @@ function failure(error:Gate['error']):never {
 }
 
 export function authority(config:Service) {
-  async function rpc(name:'open'|'commit',body:object):Promise<Gate>{
+  async function rpc(name:'open'|'commit',body:object){
     const key=config.secret
     const response=await fetch(config.url+'/rest/v1/rpc/command_'+name,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(4500),
@@ -84,7 +81,9 @@ export function authority(config:Service) {
       body:JSON.stringify(body)
     })
     if(!response.ok)throw Error('Store unavailable')
-    return response.json()
+    const data:unknown=await response.json()
+    if(!fields(data)||typeof data['ok']!=='boolean')throw Error('Invalid store reply')
+    return data
   }
   return async(req:Request):Promise<Response>=>{
     const headers={
@@ -98,32 +97,35 @@ export function authority(config:Service) {
       if(req.method==='OPTIONS')return reply(204)
       if(req.method!=='POST')return reply(405)
       const command=await bodyOf(req)
-      const read=command?.type==='read'
+      const read=fields(command)&&command['type']==='read'
       if(read&&(Object.keys(command).some(k=>k!=='type'&&k!=='since')||
-        ('since' in command&&(typeof command.since!=='string'||command.since.length>128))))
+        ('since' in command&&(typeof command['since']!=='string'||command['since'].length>128))))
         throw new RoomError(400,'Invalid read.')
       const who=await identity(config,req.headers.get('authorization')??'')
       for(let attempt=0;attempt<3;attempt++){
         const opened=await rpc('open',who)
-        if(opened?.ok!==true)failure(opened?.error)
-        if(typeof opened.admit!=='boolean'||!Number.isSafeInteger(opened.now_ms)||opened.now_ms<0||
-          !Number.isSafeInteger(opened.version)||opened.version<0||
-          (opened.state===null&&opened.version!==0))throw Error('Invalid checkpoint')
-        const options={now:()=>opened.now_ms,slots:2,allowance:4}
-        const rooms=opened.state===null?new Rooms(options):Rooms.restore(opened.state,options)
+        if(opened['ok']!==true)failure(opened['error'])
+        const {admit,now_ms,version,state}=opened
+        if(typeof admit!=='boolean'||typeof now_ms!=='number'||!Number.isSafeInteger(now_ms)||now_ms<0||
+          typeof version!=='number'||!Number.isSafeInteger(version)||version<0||
+          (state===null&&version!==0))throw Error('Invalid checkpoint')
+        const options={now:()=>now_ms,slots:2,allowance:4}
+        const rooms=state===null?new Rooms(options):Rooms.restore(state,options)
+        // Rooms.restore has checked the entire checkpoint before we read its admission count.
+        const admitted=state===null?0:(state as RoomSnapshot).state.admitted
         const token=rooms.identify(who.p_user)
         const result=read?rooms.read(token):rooms.send(token,command)
         // Unchanged short polls do not rewrite the checkpoint. The client
         // requests a full view periodically to renew its presence.
-        if(read&&command.since===result.stamp)return reply(204)
+        if(read&&command['since']===result.stamp)return reply(204)
         const payload=JSON.stringify(result)
         if(new TextEncoder().encode(payload).length>32768)failure('capacity')
         const snapshot=rooms.exportState()
-        const p_new=snapshot.state.admitted>(opened.state?.state.admitted??0)
-        if(p_new&&!opened.admit)failure('closed')
-        const written=await rpc('commit',{...who,p_version:opened.version,p_new,p_state:snapshot})
-        if(written?.ok===true)return reply(200,payload)
-        if(written?.error!=='conflict')failure(written?.error)
+        const p_new=snapshot.state.admitted>admitted
+        if(p_new&&!admit)failure('closed')
+        const written=await rpc('commit',{...who,p_version:version,p_new,p_state:snapshot})
+        if(written['ok']===true)return reply(200,payload)
+        if(written['error']!=='conflict')failure(written['error'])
       }
       failure('conflict')
     }catch(error){

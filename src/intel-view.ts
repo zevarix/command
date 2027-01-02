@@ -1,3 +1,4 @@
+import {cardById} from './rules/cards'
 import type { Action, Observation, Pack } from './types'
 import { $, dialog, close, esc, icon, pos } from './ui'
 import { scoreProjection, shotForecast, threatLayers, type Threat } from './intel'
@@ -34,7 +35,7 @@ function combat(pack:Pack,v:Observation,aimed:Action[]){
   const s=shotForecast(pack,v,attacks[0])
   if(!s)return ''
   const {target,attacker}=s
-  const unit=(id:string)=>esc(pack.cards[id].name)
+  const unit=(id:string)=>esc(cardById(pack.cards,id).name)
   const factors=[
     s.atk+' ATK',s.marked&&'Mark +1',s.angle&&s.angle+' '+signed(s.modifier),
     s.armor&&'Armor −'+s.armor,s.cover&&'Cover −1',s.ignored&&'Cover ignored',
@@ -132,7 +133,7 @@ function sources(pack:Pack,v:Observation,layers:Layers){
     for(const list of map.values())if(list.some(t=>t.piece.id===id))n++
     return n
   }
-  const enemies=v.pieces.filter(p=>p.owner!==v.self&&pack.cards[p.card].atk>0)
+  const enemies=v.pieces.filter(p=>p.owner!==v.self&&cardById(pack.cards,p.card).atk>0)
   return `<section class="intel-threats">
     <small>Enemy attack coverage</small>
     <div class="intel-key"><span><i></i> This round · ${now.size}</span><span><i></i> After refresh · ${held?next.size:'—'}</span></div>
@@ -142,7 +143,7 @@ function sources(pack:Pack,v:Observation,layers:Layers){
       ${cells.map(cell=>`<option value="${cell}"${cell===atRisk?' selected':''}>${pos(cell)}</option>`).join('')}
       </select></label><div id="intel-routes" aria-live="polite"></div></div>`:''}
     ${enemies.length?`<table><thead><tr><th scope="col">Enemy</th><th scope="col">Now</th><th scope="col">Next</th></tr></thead>
-    <tbody>${enemies.map(p=>`<tr><th scope="row">${pos(p.cell)} · ${esc(pack.cards[p.card].name)}</th><td>${count(now,p.id)}</td><td>${held?count(next,p.id):'—'}</td></tr>`).join('')}</tbody></table>`:''}
+    <tbody>${enemies.map(p=>`<tr><th scope="row">${pos(p.cell)} · ${esc(cardById(pack.cards,p.card).name)}</th><td>${count(now,p.id)}</td><td>${held?count(next,p.id):'—'}</td></tr>`).join('')}</tbody></table>`:''}
     <p>Coverage counts direct shots, moving then shooting and Brace. Each estimate assumes one unit acts alone. New cards, other moves and splash can change the danger.</p>
     <button type="button" id="intel-toggle" aria-pressed="${overlay}">${icon('eye')}${overlay?'Hide':'Show'} threats</button>
     <p>Hover, focus or hold a tile for firing positions.</p>
@@ -156,7 +157,7 @@ export function showIntel(pack:Pack,v:Observation,aimed:Action[],draw:()=>void){
   if(layers.marks.size){
     const select=$('intel-cell') as HTMLSelectElement
     const routes=(label:string,list:Threat[]|undefined)=>list?
-      '<b>'+label+'</b>'+list.map(t=>'<div>'+esc(pack.cards[t.piece.card].name)+' · '+origin(t)+'</div>').join(''):''
+      '<b>'+label+'</b>'+list.map(t=>'<div>'+esc(cardById(pack.cards,t.piece.card).name)+' · '+origin(t)+'</div>').join(''):''
     function update(){
       const cell=Number(select.value)
       $('intel-routes').innerHTML=routes('This round',layers.now.get(cell))+routes('After refresh',layers.next.get(cell))

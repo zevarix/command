@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import { coordinate, debrief, type Debrief } from './debrief'
 import { paths } from './geometry'
 import type { Match } from './replay'
@@ -14,12 +16,12 @@ export interface Moment {
   detail:string
   cell?:number
 }
-type Candidate = { moment:Moment; weight:number }
+interface Candidate { moment:Moment; weight:number }
 
 // Only reach visible on the board counts. A pass with an exhausted army
 // reveals nothing about whether the player could have paid for a card.
 function openSite(pack:Pack, view:Observation, unit:Piece, sites:number[]) {
-  const card=pack.cards[unit.card]
+  const card=cardById(pack.cards,unit.card)
   if (!sites.length || !unit.ready || !mobile(card)) return
   const blocked=[...view.blocked,...view.pieces.map(piece=>piece.cell)]
   const steps=Math.max(1,card.mov-Number(!!unit.slowed))
@@ -40,7 +42,8 @@ function select(candidates:Candidate[], lastRound:number) {
   }
   const early=(m:Moment)=>m.round<=Math.ceil(lastRound/2)
   pick(()=>true)
-  if (picks.length) pick(m=>early(m)!==early(picks[0]))
+  const first=picks[0]
+  if (first) pick(m=>early(m)!==early(first))
   for (const distinct of ['kind','round'] as const) {
     if (picks.length<3) pick(m=>!picks.some(p=>m[distinct]===p[distinct]))
   }
@@ -111,7 +114,7 @@ export function moments(game:Match, seat:'A'|'B', ledger?:Debrief):Moment[] {
         if (game.at(revision+1,'spectator').active===seat)continue
         const ready=view.pieces.filter(p=>p.owner===seat && p.ready)
         if (ready.length) {
-          const order=ready.length===1?'1 unit ready at '+label(ready[0].cell)+'. Try ordering it first.'
+          const order=ready.length===1?'1 unit ready at '+label(required(ready[0],'ready unit').cell)+'. Try ordering it first.'
             :ready.length+' units ready. Try ordering one first.'
           add('deploy',cell,88,'Deployment at '+at,
             'Deploying at '+at+' handed the turn to '+rival+'. '+seat+' had '+order)
@@ -127,7 +130,7 @@ export function moments(game:Match, seat:'A'|'B', ledger?:Debrief):Moment[] {
       if (event.kind==='attack') {
         const site=scores(cell)
         const victim=view.pieces.find(piece=>piece.cell===cell)!
-        const holder=site && mobile(pack.cards[victim.card])
+        const holder=site && mobile(cardById(pack.cards,victim.card))
         const target=holder?'the site holder at '+at:'a target with '+victim.hp+' HP at '+at
         add('attack',cell,holder?89:elimination?80:60,'Attack on '+at,
           seat+' attacked '+target+' from '+from+'. Compare shooting with holding back.')

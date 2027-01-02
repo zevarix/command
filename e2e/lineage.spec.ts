@@ -1,3 +1,4 @@
+import { withoutWebGL2, readSave } from './browser'
 import {test,expect,type Page} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -22,12 +23,7 @@ const saved=(page:Page)=>page.evaluate(()=>Object.fromEntries(Object.entries(loc
 
 test.beforeEach(async({page})=>{
   await page.context().setOffline(true)
-  await page.addInitScript(()=>{
-    const native=HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-      return id==='webgl2'?null:Reflect.apply(native,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
 })
 
@@ -81,7 +77,7 @@ test('compare archived routes on a phone without loading either mission into the
   await page.click('#db-snapshot [data-watch="0"]')
   await expect(page.locator('#game')).toHaveAttribute('data-phase','replay')
   await expect(page.locator('#game')).toHaveAttribute('data-revision','0')
-  const resumed=JSON.parse((await saved(page))[saveKey])
+  const resumed=await readSave(page)
   expect(resumed.original).toEqual(original.snapshot())
   expect(resumed.position).toEqual(game.snapshot())
   // A shelf import may have a parent attached but no archive entry for it.

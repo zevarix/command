@@ -11,7 +11,7 @@ export type TurnMode = 'classic'|'reinforce'|'full'
 export const turnNames:Record<TurnMode,string> = {
   classic:'Alternating', reinforce:'Reinforce & Order', full:'Full Command',
 }
-export type VictoryOptions = {mode:'vp'|'elimination'; goal:number; rounds:number}
+export interface VictoryOptions {mode:'vp'|'elimination'; goal:number; rounds:number}
 
 export function victoryOptions({rules}:Pack):VictoryOptions {
   return {mode:rules.elimination?'elimination':'vp', goal:rules.goal, rounds:rules.rounds}
@@ -45,6 +45,7 @@ export function skirmishMission(pack:Pack) {
     // Rendering a title needs only the descriptor, never a fresh roster.
     return missionName({...pack,rules:{...pack.rules,id}})
   }
+  return undefined
 }
 
 function variant(base:Pack, options:VictoryOptions, facing:boolean, turns:TurnMode, balance:boolean) {
@@ -95,4 +96,5 @@ export function restoreSkirmish(base:Pack, key:string):Pack|undefined {
     mode:mode === 'vp' ? 'vp' : 'elimination', goal:Number(goal), rounds:Number(rounds),
   },key.endsWith('.facing@1'),turns,!!trial)
   if (result.rules.id+'@'+result.rules.version === key) return result
+  return undefined
 }

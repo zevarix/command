@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {capture,embedded,openRecording,portableRecording,resolveSave,restore} from '../src/autosave'
@@ -9,7 +10,7 @@ import {Match} from '../src/replay'
 import {choose} from '../src/bot'
 import {makeSlot,parseEntry,openSlot} from '../src/shelf'
 
-for(const directional of [false,true])test('portable custom pack and parent stay pinned after draft changes · facing '+directional,()=>{
+for(const directional of [false,true])void test('portable custom pack and parent stay pinned after draft changes · facing '+directional,()=>{
  const draft=parseManifest(JSON.stringify({...second,id:'custom.flight',title:'Evening Flight',audio:'relay'}))
  assertCustom(draft)
  const base=loadManifest(draft)
@@ -24,10 +25,10 @@ for(const directional of [false,true])test('portable custom pack and parent stay
  const session={game:child,original:game,modes:{A:'human',B:'standard'} as const}
  const data=capture(session)
  assert.deepEqual(data.custom,draft)
- draft.cards.K01.rng=1
+ fixtureAt(draft.cards, 'K01').rng=1
  const detached=child.contentPack()
- detached.cards.K01.rng=2
- assert.equal(child.contentPack().cards.K01.rng,3)
+ fixtureAt(detached.cards, 'K01').rng=2
+ assert.equal(fixtureAt(child.contentPack().cards, 'K01').rng,3)
  const restored=restore(resolveSave(data),data)
  assert.deepEqual(restored.original?.snapshot(),game.snapshot())
  assert.deepEqual(restored.game.snapshot(),child.snapshot())
@@ -40,7 +41,7 @@ for(const directional of [false,true])test('portable custom pack and parent stay
  assert.throws(()=>openRecording({...bundle,custom:draft}),/Incompatible/)
  assert.throws(()=>openRecording({...bundle,custom:{...draft,id:second.id}}),/Workshop/)
  const tampered=structuredClone(bundle)
- tampered.custom.cards.K01.art='https://example.org/1.jpg'
+ fixtureAt(tampered.custom.cards, 'K01').art='https://example.org/1.jpg'
  assert.throws(()=>openRecording(tampered),/cards.K01.art/)
  assert.throws(()=>openRecording(child.exportPrivate()),/Incompatible/)
 })

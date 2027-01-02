@@ -1,3 +1,4 @@
+import { withoutWebGL2, readSave } from './browser'
 import {test,expect,type Page} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -16,18 +17,12 @@ const complete=(game:Match)=>{
 const menu=(page:Page)=>page.locator('#navbuttons [data-do=menu]').click()
 const click=(page:Page,action:string)=>page.locator('#orbit [data-orbit="'+action+'"]').click()
 const mission=(page:Page)=>page.locator('#panel [data-do=campaign]').click()
-const slot=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('command.stargazer.autosave')!))
 const archive=(page:Page)=>page.evaluate(()=>Object.keys(localStorage)
  .filter(k=>k.startsWith('command.stargazer.orbit.v1.')).map(k=>localStorage.getItem(k)))
 
 test.beforeEach(async({page})=>{
   await page.context().setOffline(true)
-  await page.addInitScript(()=>{
-    const original=HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-      return id==='webgl2'?null:Reflect.apply(original,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
   await menu(page)
 })
@@ -42,14 +37,15 @@ test('start Broken Orbit, read a squad card and resume the same mission after re
   await click(page,'start')
   await expect(page.locator('#hud .round')).toContainText('/ 04')
   const hand=await page.locator('.handcard').first().getAttribute('aria-label')
-  const before=await slot(page)
+  if(!hand)throw Error('Missing hand card label')
+  const before=await readSave(page)
   expect(before.position.tape.rules).toMatch(/^command\.duel\.orbit\.dock\./)
   await page.locator('#ticker [data-do=inspect]').click()
-  await expect(page.locator('.read .face')).toContainText(hand!.split(' · ')[0])
+  await expect(page.locator('.read .face')).toContainText(hand.replace(/ · .*/,''))
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(page.locator('.handcard').first()).toHaveAttribute('aria-label',hand!)
-  expect((await slot(page)).position).toEqual(before.position)
+  await expect(page.locator('.handcard').first()).toHaveAttribute('aria-label',hand)
+  expect((await readSave(page)).position).toEqual(before.position)
   await menu(page)
   await mission(page)
   await expect(page.locator('[data-orbit=resume]')).toBeVisible()
@@ -70,7 +66,7 @@ test('a finished mission survives a new finale and a fork at an earlier order',a
   const original=await archive(page)
   expect(original).toHaveLength(1)
   await click(page,'continue')
-  expect((await slot(page)).position.tape.rules).toContain('.lift.')
+  expect((await readSave(page)).position.tape.rules).toContain('.lift.')
   await page.reload()
   await menu(page)
   await mission(page)
@@ -89,11 +85,11 @@ test('a finished mission survives a new finale and a fork at an earlier order',a
   await expect(page.locator('#game')).toHaveAttribute('data-phase','activation')
   await expect(page.locator('#game')).toHaveAttribute('data-revision','84')
   await page.locator('[data-cell="19"]').press('Enter')
-  const after=await slot(page)
-  expect(after.original.tape).toEqual(junction.exportPrivate())
-  expect(after.position.tape.steps[84].events[0].cell).toBe(19)
-  expect(after.position.tape.parent.revision).toBe(84)
+  const after=await readSave(page)
+  expect(after.original?.tape).toEqual(junction.exportPrivate())
+  expect(after.position.tape.steps[84]?.events[0]?.cell).toBe(19)
+  expect(after.position.tape.parent?.revision).toBe(84)
   await page.reload()
   expect(await archive(page)).toEqual(original)
-  expect((await slot(page)).original.tape).toEqual(junction.exportPrivate())
+  expect((await readSave(page)).original?.tape).toEqual(junction.exportPrivate())
 })

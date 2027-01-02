@@ -42,7 +42,7 @@ export function bindOpponents(form:HTMLFormElement, pack:Pack, view:Observation,
       button.textContent='Use '+opponentNames[next]+' in this match'
       button.onclick=()=>{
         try {
-          apply!(seat,next)
+          apply(seat,next)
           modes={...modes,[seat]:next}
           explain()
           select.focus()

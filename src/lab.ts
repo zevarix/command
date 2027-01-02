@@ -48,8 +48,10 @@ export function summarize(games:LabGame[]) {
     for(const deck of game.decks)factions[deck]??=0
     if(!game.winner){draws++;continue}
     wins[game.winner]++
-    factions[game.decks[game.winner==='A'?0:1]]++
-    game.winner===game.first ? first++ : second++
+    const deck=game.decks[game.winner==='A'?0:1]
+    factions[deck]=(factions[deck]??0)+1
+    if(game.winner===game.first)first++
+    else second++
   }
   return {first,second,draws,wins,factions,
     firstShare:games.length?(first+draws/2)/games.length:null,

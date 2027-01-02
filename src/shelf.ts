@@ -1,16 +1,16 @@
-import {capture,restore,resolveSave,maxSize,saveKey,type Save,type Session} from './autosave'
+import {capture,restore,resolveSave,maxSize,saveKey,type Save,type Session,type Modes} from './autosave'
 import {Practice} from './practice'
 import {hash} from './replay'
 import {standardPack} from './pack'
 
 const prefix=saveKey+'.shelf.'
-type Notebook={lesson:string;history:string[]}
+interface Notebook{lesson:string;history:string[]}
 type Data={drill:Notebook}|{save:Save;cursor:number|null}
-export type Entry={
+export interface Entry{
  format:'command.slot/1';name:string;created:number;rules:string;pack:string;content:string
  data:Data
 }
-export type Row={key:string;raw:string;slot?:Entry}
+export interface Row{key:string;raw:string;slot?:Entry}
 type Store=Pick<Storage,'length'|'key'|'getItem'|'setItem'|'removeItem'>
 const practiceVersion={rules:standardPack.rules.id+'@'+standardPack.rules.version,
  pack:standardPack.id+'@'+standardPack.version,content:hash(standardPack)}
@@ -27,15 +27,15 @@ export const label=(e:Entry)=>'drill' in e.data?'Practice':e.data.save.position.
 export function privateHand(e:Entry){
  if('drill' in e.data)return false
  const {modes}=e.data.save
- if(modes.A!=='human'||modes.B!=='human')return false
+ if(modes['A']!=='human'||modes['B']!=='human')return false
  if(!compatible(e))return true
  try{return !restore(resolveSave(e.data.save),e.data.save).game.result}catch{return true}
 }
 export function locked(row:Row){
  if(row.slot)return privateHand(row.slot)
  try{
-  const modes=JSON.parse(row.raw)?.data?.save?.modes
-  return modes?.A==='human'&&modes?.B==='human'
+  const modes=(JSON.parse(row.raw) as {data?:{save?:{modes?:Modes}}}|null)?.data?.save?.modes
+  return modes?.['A']==='human'&&modes?.['B']==='human'
  }catch{return false}
 }
 function validName(input:string){
@@ -51,7 +51,7 @@ export function makeSlot(name:string,current:Session|Practice,cursor:number|null
 }
 export function parseEntry(raw:string):Entry{
  if(raw.length>maxSize+2048)throw Error('Oversized slot')
- const e:Entry=JSON.parse(raw)
+ const e=JSON.parse(raw) as Entry
  if(e?.format!=='command.slot/1'||typeof e.name!=='string'||!Number.isSafeInteger(e.created)||
   !e.data||typeof e.data!=='object'||!['rules','pack','content'].every(key=>typeof e[key as keyof Entry]==='string'))
   throw Error('Unsupported save')
@@ -61,7 +61,7 @@ export function parseEntry(raw:string):Entry{
  }else{
   const {position,modes}=e.data.save
   const t=position.tape
-  if(e.rules!==t.rules||e.pack!==t.pack||e.content!==t.content||!modes?.A||!modes?.B||
+  if(e.rules!==t.rules||e.pack!==t.pack||e.content!==t.content||!modes?.['A']||!modes?.['B']||
     !Array.isArray(t.steps)||!Number.isInteger(position.revision))throw Error('Damaged slot')
   if(e.data.cursor!==null&&(!Number.isSafeInteger(e.data.cursor)||e.data.cursor<0||e.data.cursor>position.revision))
    throw Error('Invalid replay position')

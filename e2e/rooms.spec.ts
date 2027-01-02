@@ -1,17 +1,23 @@
 import {test,expect,type Page} from '@playwright/test'
 import {ceiling} from '../src/connected/rooms'
 import {startHost} from '../src/connected/host'
-import type {RoomState} from '../src/connected/wire'
+import {roomState} from '../src/connected/wire'
+import {required} from '../src/required'
 import {Match} from '../src/replay'
 import {pack} from '../src/pack'
 import tape from '../tests/fixtures/relay-07.json' with {type:'json'}
 
 const doIt=(p:Page,action:string)=>p.locator('[data-do="'+action+'"]').click()
 const revision=(p:Page,n:number)=>expect(p.locator('.duel')).toHaveAttribute('data-revision',String(n))
-const snapshot=(page:Page):Promise<RoomState>=>page.evaluate(async()=> (await fetch('/room')).json())
+async function snapshot(page:Page) {
+  const value=await page.evaluate(async():Promise<unknown>=> (await fetch('/room')).json())
+  if(!roomState(value)) throw Error('Expected a room snapshot')
+  return value
+}
 const post=(page:Page,body:object)=>page.evaluate(async body=>{
   const response=await fetch('/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  return {status:response.status,data:await response.json()}
+  const data:unknown=await response.json()
+  return {status:response.status,data}
 },body)
 
 test('two private browsers resume a defense, retry safely and finish with only their own observations',async({browser})=>{
@@ -27,12 +33,13 @@ test('two private browsers resume a defense, retry safely and finish with only t
       p.on('request',r=>{if(new URL(r.url()).origin!==host.origin)errors.push('Outside host')})
       p.on('response',r=>{
         if(new URL(r.url()).pathname!=='/room'||r.status()!==200)return
-        wire.push(r.json().then((s:RoomState)=>{
+        wire.push(r.json().then((s:unknown)=>{
+          if(!roomState(s))throw Error('Invalid room response')
           if(!s.view)return
           if(s.view.self!==seat||/"(setup|seed|steps|pile|hash|tape|parent|snapshot|initial|commands)":/.test(JSON.stringify(s)))
             errors.push('Unexpected private data')
           if(Object.values(s.view.players).some(player=>'hand' in player))errors.push('Embedded hand')
-        },()=>{})) // The app cancels outstanding long reads on navigation and new orders.
+        },()=>{ /* The app cancels long reads on navigation and new orders. */ }))
       })
       await p.goto(host.origin)
       // The redirect to /room/start must not scope JS or fonts to /room.
@@ -68,15 +75,16 @@ test('two private browsers resume a defense, retry safely and finish with only t
         expect(await snapshot(active)).toEqual(before)
         reconnect=true
       }
-      const start=view.legal.find(a=>a.id===tape.steps[n].command.action)!
+      const step=required(tape.steps[n], 'next recorded decision')
+      const start=required(view.legal.find(a=>a.id===step.command.action), 'legal recorded action')
       if(start.kind==='activate'){
         await active.locator('[data-piece="'+start.piece+'"]').click()
         await revision(active,n)
-        game.play(tape.steps[n].command)
+        game.play(step.command)
       }else if(start.kind==='deploy'||start.kind==='tactic'){
         await active.locator('[data-card="'+start.card+'"]').first().click()
       }
-      const command=tape.steps[game.length].command
+      const command=required(tape.steps[game.length], 'recorded action').command
       await active.locator('[data-action="'+command.action+'"]').click({timeout:6000})
       game.play(command)
       await revision(active,game.length)
@@ -85,7 +93,8 @@ test('two private browsers resume a defense, retry safely and finish with only t
         const retry={type:'play',room,revision:n,action:command.action}
         const same=await post(active,retry)
         expect(same.status).toBe(200)
-        expect(same.data.view.revision).toBe(game.length)
+        if(!roomState(same.data)) throw Error('Missing room state on retry')
+        expect(same.data.view?.revision).toBe(game.length)
         expect((await post(active,{...retry,action:'conflict'})).status).toBe(409)
       }
     }

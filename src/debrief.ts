@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import { missionName } from './campaign'
 import { objectives } from './geometry'
 import type { Match } from './replay'
@@ -20,12 +22,12 @@ export interface DebriefRound {
   start: number
   end: number
   first: Seat
-  before: Record<Seat, number>
-  after: Record<Seat, number>
-  gained: Record<Seat, number>
+  before: Record<'A'|'B', number>
+  after: Record<'A'|'B', number>
+  gained: Record<'A'|'B', number>
   sites: DebriefSite[]
   /** Lost pieces this round and CP actually awarded for the following round. */
-  forces: Record<Seat, { count: number; hp: number; lost: number; relay: number }>
+  forces: Record<'A'|'B', { count: number; hp: number; lost: number; relay: number }>
 }
 
 export interface Debrief {
@@ -45,19 +47,19 @@ export function coordinate(map: BoardMap, cell: Cell) {
 }
 
 function closeRound(
-  pack: Pack, start: Observation, end: Observation, lost: Record<Seat, number>, scored: Set<Cell>,
+  pack: Pack, start: Observation, end: Observation, lost: Record<'A'|'B', number>, scored: Set<Cell>,
 ): DebriefRound {
   const sites = objectives(pack.map).map(cell => {
     const piece = end.pieces.find(p => p.cell === cell)
-    const owner = piece && mobile(pack.cards[piece.card]) ? piece.owner : null
+    const owner = piece && mobile(cardById(pack.cards,piece.card)) ? piece.owner : null
     return {
       cell, label: coordinate(pack.map,cell), relay: pack.map.tiles[cell] === 'relay',
       owner, vp: Number(scored.has(cell)),
     }
   })
-  const vp = (view: Observation) => ({ A: view.players.A.vp, B: view.players.B.vp })
+  const vp = (view: Observation) => ({ A: required(view.players['A'],'seat A').vp, B: required(view.players['B'],'seat B').vp })
   const before = vp(start), after = vp(end)
-  function force(seat: Seat) {
+  function force(seat: 'A'|'B') {
     const army = end.pieces.filter(p => p.owner === seat)
     // On the terminal pass, no income phase follows, even if the relay is held.
     const relay = Number(!end.outcome && sites.some(s => s.relay && s.owner === seat))
@@ -72,6 +74,7 @@ function closeRound(
 
 function explain(round: DebriefRound, result: Outcome, rules: Pack['rules']) {
   const { winner } = result
+  if(winner!==null&&winner!=='A'&&winner!=='B')throw Error('Unknown winner')
   const { forces, after, gained, sites } = round
   const other = winner === 'A' ? 'B' : 'A'
   const pieces = (n: number) => n + (n === 1 ? ' piece' : ' pieces')
@@ -109,13 +112,16 @@ export function debrief(game: Match, through = game.length): Debrief {
   const rounds: DebriefRound[] = []
   let start = game.at(0,'spectator')
   let previous = start
-  let lost: Record<Seat, number> = { A: 0, B: 0 }
+  let lost: Record<'A'|'B', number> = { A: 0, B: 0 }
   for (let revision = 1; revision <= through; revision++) {
     const next = game.at(revision,'spectator')
     // Count removed pieces, including tokens and simultaneous splash losses.
     // End-of-round army size alone would miss reinforcements and casualties.
     for (const piece of previous.pieces) {
-      if (!next.pieces.some(p => p.id === piece.id)) lost[piece.owner]++
+      if (!next.pieces.some(p => p.id === piece.id)) {
+        if(piece.owner!=='A'&&piece.owner!=='B')throw Error('Unknown duel seat')
+        lost[piece.owner]++
+      }
     }
     previous = next
     if (next.round === start.round && !next.outcome) continue

@@ -11,7 +11,7 @@ import type {Kind} from '../src/types'
 function roundFour() {
  const match=new Match(pack,setup(275))
  function order(kind:Kind,coordinate?:string,card?:string){
-  const cell=coordinate ? coordinate.charCodeAt(0)-65+(+coordinate[1]-1)*7 : undefined
+  const cell=coordinate ? coordinate.charCodeAt(0)-65+(Number(coordinate.slice(1))-1)*7 : undefined
   const v=match.view()
   const a=v.legal.find(a=>a.kind===kind&&(cell===undefined||a.cell===cell)&&(!card||a.card===card))
   if(!a)throw Error([v.revision,v.self,kind,coordinate,card,v.hand,v.legal.map(a=>a.kind+'@'+a.cell)].join(' '))
@@ -37,10 +37,10 @@ function roundFour() {
  deploy('R05','D1');order('tactic','D3','S08')
  use('E3');order('ability','D5');order('move','E5');deploy('S04','G7')
  const v=match.view()
- expect([v.round,v.self,v.players.A.cp,v.players.B.cp,v.players.A.vp,v.players.B.vp]).toEqual([4,'A',1,4,0,1])
+ expect([v.round,v.self,v.players['A']?.cp,v.players['B']?.cp,v.players['A']?.vp,v.players['B']?.vp]).toEqual([4,'A',1,4,0,1])
  expect(v.hand).toEqual(['R04','R04'])
  expect(v.legal.map(a=>a.kind)).toEqual(['activate','pass'])
- expect(v.legal[0].cell).toBe(16)
+ expect(v.legal[0]?.cell).toBe(16)
  return match
 }
 test('one CP and two unaffordable cards still gives C3 immediate orders',async({page,context})=>{

@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { benchmark, fixtures } from '../scripts/benchmark'
@@ -5,11 +6,12 @@ import { interval, play, study } from '../scripts/opening-study'
 import { pack } from '../src/pack'
 import { hash } from '../src/replay'
 
-test('each seed pairs every deck, initiative and policy assignment without changing v1', async () => {
+void test('each seed pairs every deck, initiative and policy assignment without changing v1', async () => {
   const fingerprint = hash(pack)
   const report = study(129, 2, true)
   assert.equal(report.games, 64)
-  const pairs = report.groups![0]
+  assert.ok(report.groups)
+ const pairs=fixtureAt(report.groups,0)
   assert.equal(pairs.length, 16)
   assert.equal(new Set(pairs.map(p => JSON.stringify(p.fixture))).size, 16)
   for (const pair of pairs) {
@@ -18,20 +20,20 @@ test('each seed pairs every deck, initiative and policy assignment without chang
     assert.deepEqual(pair.baseline.start, [5, 5])
     assert.deepEqual(pair.challenger.start, [5, 6])
     for (const g of [pair.baseline, pair.challenger]) {
-      assert.equal(g.opening[0][0], first)
+      assert.equal(fixtureAt(g.opening, 0)[0], first)
       assert.deepEqual(g.opening.slice(-2).map(s => s.slice(2)), ['pass', 'pass'])
       assert.equal(g.opening.filter(s => s.endsWith(' pass')).length, g.passes)
       assert.ok(g.passesWithPlay <= g.passes)
       const deployments = g.opening.filter(s => {
-        const card = pack.cards[s.slice(2).split('@')[0]]
-        return s[0] !== first && card && card.type !== 'tactic'
+        const card = pack.cards[fixtureAt(s.slice(2).split('@'), 0)]
+        return !s.startsWith(first) && card && card.type !== 'tactic'
       })
       assert.equal(g.secondDeploys, deployments.length)
       assert.ok(g.secondBank <= pack.rules.bank)
     }
   }
   for (const [order, summary] of Object.entries(report.perOrder)) {
-    const shifts = report.groups!.map(group => {
+    const shifts:number[] = report.groups.map(group => {
       const matches = group.filter(p => p.order === order)
       assert.equal(matches.length, 4)
       return matches.reduce((sum, p) => sum + p.challenger.firstScore - p.baseline.firstScore, 0) / 4
@@ -45,12 +47,12 @@ test('each seed pairs every deck, initiative and policy assignment without chang
   assert.deepEqual(reference.excludedSeeds, [])
   for (const [i, fixture] of fixtures(1, 'standard', 'easy').entries()) {
     const baseline = play(fixture, 0)
-    assert.equal(baseline.stateHash, reference.games[i].stateHash)
-    assert.equal(baseline.firstVpMargin, reference.games[i].vp[fixture.first] - reference.games[i].vp[fixture.first === 'A' ? 'B' : 'A'])
+    assert.equal(baseline.stateHash, fixtureAt(reference.games, i).stateHash)
+    assert.equal(baseline.firstVpMargin, fixtureAt(fixtureAt(reference.games, i).vp, fixture.first) - fixtureAt(fixtureAt(reference.games, i).vp, fixture.first === 'A' ? 'B' : 'A'))
   }
 })
 
-test('seed intervals count independent groups and reject oversized runs', () => {
+void test('seed intervals count independent groups and reject oversized runs', () => {
   assert.deepEqual(interval([0.5]), { mean: 0.5, approx95: null })
   assert.deepEqual(interval([0.25, 0.25]), { mean: 0.25, approx95: null })
   assert.deepEqual(interval([-0.25, 0.25]), { mean: 0, approx95: [-0.49, 0.49] })

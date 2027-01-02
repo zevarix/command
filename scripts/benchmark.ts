@@ -1,3 +1,4 @@
+import { required } from '../src/required'
 import { pathToFileURL } from 'node:url'
 import { choose, decide } from '../src/bot'
 import type { Difficulty, Fallback, Provider, Usage } from '../src/bot'
@@ -15,7 +16,7 @@ export function fixtures(seed: number, left: Difficulty, right: Difficulty) {
   // Seat, deck and first move are independent factors. Never count an identical
   // rerun of a deterministic policy as extra evidence.
   for (const decks of [['response', 'security'], ['security', 'response']]) {
-    for (const first of ['A', 'B']) {
+    for (const first of ['A', 'B'] as const) {
       games.push({ seed, first, decks, bots: { A: left, B: right } })
       if (left !== right) games.push({ seed, first, decks, bots: { A: right, B: left } })
     }
@@ -26,14 +27,14 @@ export function fixtures(seed: number, left: Difficulty, right: Difficulty) {
 type Fixture = ReturnType<typeof fixtures>[number]
 type Result = Fixture & {
   winner: Seat | null
-  vp: Record<Seat, number>
+  vp: Record<Fixture['first'], number>
   rounds: number
   decisions: number
   stateHash: string
   fallbacks: number
 }
 
-function results(games: Result[], seat: (g: Result) => Seat) {
+function results(games: Result[], seat: (g: Result) => Fixture['first']) {
   let wins = 0, draws = 0, differential = 0
   const scores = new Map<number, number[]>()
   for (const game of games) {
@@ -43,8 +44,9 @@ function results(games: Result[], seat: (g: Result) => Seat) {
     if (won) wins++
     if (draw) draws++
     differential += game.vp[us] - game.vp[us === 'A' ? 'B' : 'A']
-    if (!scores.has(game.seed)) scores.set(game.seed, [])
-    scores.get(game.seed)!.push(won ? 1 : draw ? 0.5 : 0)
+    const group = scores.get(game.seed) ?? []
+    group.push(won ? 1 : draw ? 0.5 : 0)
+    scores.set(game.seed, group)
   }
   // Games drawn from the same shuffle are correlated. Estimate uncertainty
   // across whole seed groups, keeping both seats and both initiative orders.
@@ -63,9 +65,12 @@ function results(games: Result[], seat: (g: Result) => Seat) {
 
 function timing(ms: number[]) {
   ms.sort((a, b) => a - b)
+  function percentile(fraction:number) {
+    return round(required(ms[Math.ceil(ms.length * fraction) - 1], 'timing sample'))
+  }
   return {
     count: ms.length, totalMs: round(ms.reduce((s, v) => s + v, 0)),
-    medianMs: round(ms[Math.ceil(ms.length / 2) - 1]), p95Ms: round(ms[Math.ceil(ms.length * 0.95) - 1]),
+    medianMs: percentile(0.5), p95Ms: percentile(0.95),
   }
 }
 
@@ -119,17 +124,17 @@ export async function benchmark(seeds: number, left: Difficulty = 'standard', ri
         if (state.revision >= maxDecisions) throw new Error('Decision limit reached for seed ' + seed)
         const view = observe(pack, state, state.decision)
         const policy = view.self === 'A' ? fixture.bots.A : fixture.bots.B
-        const result = await decide(view, providers[policy], timeoutMs)
-        stats[policy].add(result.elapsedMs, result.fallback, result.usage)
+        const result = await decide(view, required(providers[policy], 'policy provider'), timeoutMs)
+        required(stats[policy], 'policy metrics').add(result.elapsedMs, result.fallback, result.usage)
         if (result.fallback) { fallbacks++; excluded.add(seed) }
-        const action = view.legal.find(a => a.id === result.decision.action)!
+        const action = required(view.legal.find(a => a.id === result.decision.action), 'legal bot action')
         state = apply(pack, state, result.decision).state
         actions[action.kind] = (actions[action.kind] ?? 0) + 1
         if (action.card) cardPlays[action.card] = (cardPlays[action.card] ?? 0) + 1
       }
       durations.push(performance.now() - start)
       games.push({
-        ...fixture, winner: state.outcome.winner, vp: { A: state.players.A.vp, B: state.players.B.vp },
+        ...fixture, winner: state.outcome.winner, vp: { A: required(state.players['A'], 'A').vp, B: required(state.players['B'], 'B').vp },
         rounds: state.round, decisions: state.revision, stateHash: hash(state), fallbacks,
       })
     }
@@ -141,7 +146,7 @@ export async function benchmark(seeds: number, left: Difficulty = 'standard', ri
     map: pack.map.id + '@' + pack.map.version, content: hash(pack),
     runtime: [process.version, process.platform, process.arch].join(' '),
     seeds, timeoutMs, maxDecisions, excludedSeeds: [...excluded], scoredGames: scored.length,
-    matches: timing(durations), decisions: Object.fromEntries(policies.map(d => [d, stats[d].report()])),
+    matches: timing(durations), decisions: Object.fromEntries(policies.map(d => [d, required(stats[d], 'policy metrics').report()])),
     results: {
       response: results(scored, g => g.decks[0] === 'response' ? 'A' : 'B'),
       security: results(scored, g => g.decks[0] === 'security' ? 'A' : 'B'),

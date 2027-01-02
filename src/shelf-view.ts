@@ -24,7 +24,7 @@ function lineage(pack:Pack,branch:boolean){
  if(mission)return mission+' · '+(branch?'Mission branch':'Original mission')
  const rematch=skirmishMission(pack)
  if(rematch)return rematch+' · Modified rematch'+(branch?' branch':'')+' · Campaign unchanged'
- const modified=pack.rules.id.includes('.skirmish.')||pack.rules.facing||pack.id.startsWith('custom.')
+ const modified=pack.rules.id.includes('.skirmish.')||!!pack.rules.facing||pack.id.startsWith('custom.')
  return modified?(branch?'Modified skirmish branch':'Modified skirmish'):branch?'Branch':'Original skirmish'
 }
 function entryMarkup(row:Row,i:number){
@@ -93,10 +93,11 @@ export function showShelf(opts:Options,message=''){
  host.onclick=event=>{
   const button=(event.target as Element).closest<HTMLButtonElement>('button[data-entry]')
   if(!button)return
-  const key=button.dataset.entry
+  const key=button.dataset['entry']
   if(key==='back'){opts.back();return}
   const article=button.closest<HTMLElement>('.slot')!
-  const row=rows[Number(article.dataset.index)]
+  const row=rows[Number(article.dataset['index'])]
+  if(!row)return
   run(()=>{
    shelf.check(row)
    switch(key){

@@ -1,3 +1,4 @@
+import { withoutWebGL2, writeStorage } from './browser'
 import {test,expect} from '@playwright/test'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
@@ -9,12 +10,7 @@ import {skirmishPack,victoryOptions} from '../src/victory'
 
 test('Advisor previews the handoff for free, can be muted and passes only on request',async({page})=>{
   await page.context().setOffline(true)
-  await page.addInitScript(()=>{
-    const get=HTMLCanvasElement.prototype.getContext
-    Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-      return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])
-    }})
-  })
+  await page.addInitScript(withoutWebGL2)
   await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
   const rules=skirmishPack(pack,victoryOptions(pack),'full')
   const game=new Match(rules,setup(1))
@@ -23,14 +19,14 @@ test('Advisor previews the handoff for free, can be muted and passes only on req
     game.play({seat:v.self,revision:game.length,action:choose(rules,v).id})
   }
   const saved=JSON.stringify(capture({game,modes:{A:'human',B:'human'}}))
-  await page.evaluate(([key,data])=>localStorage.setItem(key,data),[saveKey,saved])
+  await writeStorage(page,saveKey,saved)
   await page.reload()
   const advisor=page.locator('#advisor')
   const report=page.locator('.advisor-report')
   await expect(advisor).toHaveCount(0)
   await page.click('#veil [data-do=reveal]')
   await expect(advisor).toContainText('6 over bank')
-  for(const [width,height] of [[320,568],[568,320],[768,1024],[1280,720]]){
+  for(const [width,height] of [[320,568],[568,320],[768,1024],[1280,720]] as const){
     await page.setViewportSize({width,height})
     await expect(advisor).toBeVisible()
     expect(await advisor.evaluate(el=>{

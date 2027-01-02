@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import {admissions,reserve} from '../src/connected/budget'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -6,10 +7,10 @@ import {Rooms,RoomError,catalog,ceiling} from '../src/connected/rooms'
 import {Match} from '../src/replay'
 import {pack} from '../src/pack'
 import fixture from './fixtures/relay-07.json' with {type:'json'}
-import type {RoomState} from '../src/connected/wire'
+import {roomState} from '../src/connected/wire'
 
 const primary=pack.id
-const other=catalog[1].id
+const other=fixtureAt(catalog, 1).id
 const queue={type:'queue',pack:primary}
 const create={type:'create',pack:primary}
 const code=(status:number)=>(e:unknown)=>e instanceof RoomError&&e.status===status
@@ -21,7 +22,7 @@ function duel(){
   return {h,a,b,room}
 }
 
-test('invite is single-use, exact pack only, not the credential or queue id',()=>{
+void test('invite is single-use, exact pack only, not the credential or queue id',()=>{
   const h=new Rooms()
   const a=h.open(),b=h.open(),c=h.open()
   const waiting=h.send(a,create)
@@ -44,7 +45,7 @@ test('invite is single-use, exact pack only, not the credential or queue id',()=
   assert.throws(()=>h.send(c,{...queue,seed:275}),code(400))
   assert.equal(h.usage().occupied,2)
 })
-test('reserve includes both seats through completion even when all new admissions close',()=>{
+void test('reserve includes both seats through completion even when all new admissions close',()=>{
   const h=new Rooms({slots:2,allowance:2})
   const a=h.open(),b=h.open(),c=h.open(),d=h.open(),e=h.open()
   const w=h.send(a,queue)
@@ -56,7 +57,7 @@ test('reserve includes both seats through completion even when all new admission
   assert.equal(h.usage().peak,2)
   assert.equal(h.usage().occupied,4)
   assert.throws(()=>h.send(e,queue),code(503))
-  for(const [first,second] of [[a,c],[b,d]]){
+  for(const [first,second] of [[a,c],[b,d]] as const){
     let n=0
     while(h.read(first).phase==='playing'){
       const {view,room}=h.read(first)
@@ -73,7 +74,7 @@ test('reserve includes both seats through completion even when all new admission
   assert.throws(()=>new Rooms({allowance:ceiling.admissions+1}))
   assert.throws(()=>new Rooms({slots:NaN}))
 })
-test('waiting, cancel, reporting, departure, idle expiry and stale tabs behave independently',()=>{
+void test('waiting, cancel, reporting, departure, idle expiry and stale tabs behave independently',()=>{
   let time=0
   const delivered:unknown[]=[]
   const h=new Rooms({now:()=>time,onReport:entry=>delivered.push(entry)})
@@ -112,7 +113,7 @@ test('waiting, cancel, reporting, departure, idle expiry and stale tabs behave i
   time+=1801000
   assert.throws(()=>h.read(a),code(401))
 })
-test('all wire decisions, projections and retries agree with the offline match across a real defense',()=>{
+void test('all wire decisions, projections and retries agree with the offline match across a real defense',()=>{
   const {h,a,b,room}=duel()
   const game=new Match(pack,fixture.setup)
   let interrupted=0
@@ -128,7 +129,7 @@ test('all wire decisions, projections and retries agree with the offline match a
       if(id===waiting)assert.deepEqual(wire.previews,{})
     }
     const view=state.view!
-    const start=view.legal.find(x=>x.id===fixture.steps[game.length].command.action)!
+    const start=view.legal.find(x=>x.id===fixtureAt(fixture.steps, game.length).command.action)!
     const cmd={type:'play',room,revision:view.revision,action:start.id}
     if(view.pending){
       interrupted++
@@ -137,14 +138,14 @@ test('all wire decisions, projections and retries agree with the offline match a
     assert.throws(()=>h.send(waiting,cmd),code(403))
     if(start.kind==='activate'){
       assert.throws(()=>h.send(own,cmd),code(422))
-      const pair={...cmd,piece:start.piece,action:fixture.steps[game.length+1].command.action}
+      const pair={...cmd,piece:start.piece,action:fixtureAt(fixture.steps, game.length+1).command.action}
       assert.throws(()=>h.send(own,{...pair,action:'invalid'}),code(422))
       assert.equal(h.read(own).view!.revision,game.length)
-      assert.ok(state.previews![start.piece!].some(a=>a.id===pair.action))
+      assert.ok(fixtureAt(state.previews!, start.piece!).some(a=>a.id===pair.action))
       Object.assign(cmd,pair)
-      game.play(fixture.steps[game.length].command)
+      game.play(fixtureAt(fixture.steps, game.length).command)
     }
-    game.play(fixture.steps[game.length].command)
+    game.play(fixtureAt(fixture.steps, game.length).command)
     const played=h.send(own,cmd)
     assert.deepEqual(h.send(own,cmd),played)
     assert.equal(played.view!.revision,game.length)
@@ -154,7 +155,7 @@ test('all wire decisions, projections and retries agree with the offline match a
   assert.deepEqual(h.read(a).view?.outcome,game.result)
   assert.equal(h.read(b).phase,'finished')
 })
-test('browser host bounds messages, rejects foreign origins and never exposes the controller API',async t=>{
+void test('browser host bounds messages, rejects foreign origins and never exposes the controller API',async t=>{
   const host=await startHost({deal:()=>275})
   t.after(()=>host.close())
   const {origin,rooms}=host
@@ -162,29 +163,31 @@ test('browser host bounds messages, rejects foreign origins and never exposes th
   const a=rooms.open(),b=rooms.open()
   const request=(path:string,token:string,body?:unknown,headers:Record<string,string>={})=>fetch(origin+path,{
     method:body?'POST':'GET',headers:{origin,cookie:cookie(token),'content-type':'application/json',...headers},
-    body:body?JSON.stringify(body):undefined})
+    body:body?JSON.stringify(body):null})
   assert.equal((await request('/room','missing')).status,401)
   assert.equal((await request('/room',a,queue,{origin:'https://other.invalid'})).status,403)
   assert.equal((await request('/room',a,queue,{'content-type':'text/plain'})).status,415)
   assert.equal((await request('/room',a,'x'.repeat(1024))).status,413)
   for(const path of ['/v1/seat','/v1/decision','/room/replay','/room?seat=B','/offline/Command.html','/offline/src/main.ts','/artifacts/connected/notes.txt'])
     assert.equal((await request(path,a)).status,404)
-  const first:RoomState=await (await request('/room',a,create)).json()
+  const first:unknown=await (await request('/room',a,create)).json()
+ assert.ok(roomState(first))
   const poll=request('/room?since='+first.stamp,a)
   await request('/room',b,{type:'join',pack:primary,invite:first.invite})
-  const state:RoomState=await (await poll).json()
+  const state:unknown=await (await poll).json()
+ assert.ok(roomState(state))
   assert.equal(state.phase,'playing')
-  const cmd={type:'play',room:state.room,revision:0,action:state.view!.legal[0].id}
+  const cmd={type:'play',room:state.room,revision:0,action:fixtureAt(state.view!.legal, 0).id}
   const [x,y]=await Promise.all([request('/room',a,cmd),request('/room',a,cmd)])
   assert.equal(x.status,200)
   assert.equal(y.status,200)
   assert.equal(x.headers.get('cache-control'),'no-store')
   assert.deepEqual(await x.json(),await y.json())
   assert.equal(rooms.read(b).view!.revision,1)
-  assert.equal((await request('/room',a,{...cmd,action:state.view!.legal[1].id})).status,409)
+  assert.equal((await request('/room',a,{...cmd,action:fixtureAt(state.view!.legal, 1).id})).status,409)
 })
 
-test('each remaining resource must cover a whole room and restrictions cannot mint admissions',()=>{
+void test('each remaining resource must cover a whole room and restrictions cannot mint admissions',()=>{
   const ample={egress:5e9,requests:500000,storage:500e6}
   assert.equal(admissions(ample),24)
   for(const resource of Object.keys(reserve) as (keyof typeof reserve)[]){

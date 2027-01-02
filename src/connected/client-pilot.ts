@@ -1,10 +1,10 @@
-import type { Command } from './wire'
+import { fields, type Command } from './wire'
 import { icon } from '../ui'
 import './pilot.css'
 
 export function pilot(meta:HTMLMetaElement){
   const url=meta.content
-  const key=meta.dataset.key||''
+  const key=meta.dataset['key']??''
   let token=''
   let heartbeat=0
   const send=(path:string,payload:object,signal:AbortSignal)=>fetch(url+path,{
@@ -29,7 +29,8 @@ export function pilot(meta:HTMLMetaElement){
     </section>`
     const form=main.querySelector('form')
     if(!form)return
-    form.addEventListener('submit',async e=>{
+    form.addEventListener('submit',e=>void signIn(e,form))
+    async function signIn(e: SubmitEvent, form: HTMLFormElement){
       e.preventDefault()
       const button=form.querySelector('button')!
       if(button.disabled)return
@@ -47,15 +48,15 @@ export function pilot(meta:HTMLMetaElement){
           message.textContent=result.status===429?'Try again later.':'Check your pilot account and password.'
           return
         }
-        const session=await result.json()
-        if(!session.access_token)throw Error()
-        token=session.access_token
+        const session:unknown=await result.json()
+        if(!fields(session)||typeof session['access_token']!=='string'||!session['access_token'])throw Error()
+        token=session['access_token']
         email.value=''
         main.innerHTML='<p role="status">Checking seat…</p>'
         ready()
       }catch{message.textContent='Sign-in unavailable. Check your connection or play offline.'}
       finally{button.disabled=false}
-    })
+    }
   }
   return {
     welcome,

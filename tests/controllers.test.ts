@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -5,7 +6,7 @@ import { runControllers, type Controller } from '../src/controllers/run'
 import { hash, Match } from '../src/replay'
 import { pack, setup } from '../src/pack'
 
-test('paired Tactical and Rush HTTP games replay offline decision by decision, including reactions', async () => {
+void test('paired Tactical and Rush HTTP games replay offline decision by decision, including reactions', async () => {
   const report = await runControllers({ seeds: [25] })
   assert.equal(report.protocol, 'command.seat/1')
   assert.equal(report.ranked, false)
@@ -15,7 +16,7 @@ test('paired Tactical and Rush HTTP games replay offline decision by decision, i
   assert.equal(report.scoredGames, 4)
   assert.deepEqual(report.excludedSeeds, [])
   assert.equal(report.content, hash(pack))
-  assert.deepEqual(report.games.map(g => [g.first, g.seats.A, g.seats.B]), [
+  assert.deepEqual(report.games.map(g => [g.first, g.seats['A'], g.seats['B']]), [
     ['A', 'left', 'right'], ['A', 'right', 'left'], ['B', 'left', 'right'], ['B', 'right', 'left'],
   ])
   assert.equal(report.left.kind, 'tactical')
@@ -50,7 +51,7 @@ test('paired Tactical and Rush HTTP games replay offline decision by decision, i
     }))
     assert.ok(replay.result)
     assert.deepEqual(replay.result, game.result)
-    assert.deepEqual(game.vp, { A: replay.view().players.A.vp, B: replay.view().players.B.vp })
+    assert.deepEqual(game.vp, { A: fixtureAt(replay.view().players, 'A').vp, B: fixtureAt(replay.view().players, 'B').vp })
   }
   assert.ok(reactions > 0)
   assert.equal(counts.left, report.left.decisions)
@@ -58,7 +59,7 @@ test('paired Tactical and Rush HTTP games replay offline decision by decision, i
   assert.doesNotMatch(JSON.stringify(report), /"(match|hand|history|pile|token|authorization)":/i)
 })
 
-test('reject bad seeds, deadlines and unconsented or unbounded paid runs before any request', async () => {
+void test('reject bad seeds, deadlines and unconsented or unbounded paid runs before any request', async () => {
   let calls = 0
   const paid = { kind: 'paid', request() { calls++ } } as const
   for (const seeds of [[], [2, 2], [0x100000000], [-1], [2.5], Array.from({ length: 33 }, (_, i) => i)])
@@ -73,13 +74,14 @@ test('reject bad seeds, deadlines and unconsented or unbounded paid runs before 
   assert.equal(calls, 0)
 })
 
-test('meter both seats across games, redact injected details, abort on timeout and stop on the limit', async t => {
+void test('meter both seats across games, redact injected details, abort on timeout and stop on the limit', async t => {
   // Both adapters are in-process simulations. Even the metering test has no paid traffic.
   const canary = randomUUID()
   const wire: string[] = []
   const transport = globalThis.fetch
   t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => {
-    wire.push(url, String(init.body))
+    assert.ok(init.body==null||typeof init.body==='string')
+ wire.push(url, String(init.body))
     return transport(url, init)
   })
   const budget = { allow: true, maxRequests: 19 } as const
@@ -92,7 +94,7 @@ test('meter both seats across games, redact injected details, abort on timeout a
       inputs.push(JSON.stringify({ view, history }))
       if (calls === 1) throw Error(canary)
       if (calls === 2) return { action: canary, seat: view.self, revision: view.revision }
-      if (calls === 3) return { action: view.legal[0].id, seat: view.self, revision: 0 }
+      if (calls === 3) return { action: fixtureAt(view.legal, 0).id, seat: view.self, revision: 0 }
       if (calls === 4) return new Promise(resolve => signal.addEventListener('abort', () => {
         aborted = true
         resolve(canary)
@@ -111,19 +113,19 @@ test('meter both seats across games, redact injected details, abort on timeout a
   assert.equal(report.scoredGames, 0)
   assert.deepEqual(report.excludedSeeds, [0])
   assert.equal(report.games.length, 2)
-  assert.ok(report.games[0].result)
-  assert.equal(report.games[1].result, null)
+  assert.ok(fixtureAt(report.games, 0).result)
+  assert.equal(fixtureAt(report.games, 1).result, null)
   const rows = report.games.flatMap(game => game.decisions)
   assert.equal(rows.length, calls)
   assert.deepEqual(rows.slice(0, 4).map(row => row.failure), ['error', 'invalid', 'stale', 'timeout'])
-  assert.deepEqual(rows[4].usage, { inputTokens: 4, costUsd: 0.01 })
+  assert.deepEqual(fixtureAt(rows, 4).usage, { inputTokens: 4, costUsd: 0.01 })
   assert.ok(rows.every(row => row.kind === 'pass'))
   assert.doesNotMatch(inputs.join(''), /"(seed|match|pile|setup|token|authorization)":/i)
   assert.ok(wire.some(message => message.endsWith('/v1/decision')))
   for (const data of [...inputs, ...wire, JSON.stringify(report)]) assert.ok(!data.includes(canary))
 })
 
-test('when a later seed runs out of requests, keep only complete fault-free pairs in the standings', async () => {
+void test('when a later seed runs out of requests, keep only complete fault-free pairs in the standings', async () => {
   const budget = { allow: true as const, maxRequests: 65 }
   const pass: Controller = {
     kind: 'paid',
@@ -140,6 +142,6 @@ test('when a later seed runs out of requests, keep only complete fault-free pair
   assert.equal(report.scoredGames, 4)
   assert.equal(report.left.draws, 4)
   assert.equal(report.right.draws, 4)
-  assert.equal(report.games[4].decisions.length, 1)
-  assert.equal(report.games[4].result, null)
+  assert.equal(fixtureAt(report.games, 4).decisions.length, 1)
+  assert.equal(fixtureAt(report.games, 4).result, null)
 })

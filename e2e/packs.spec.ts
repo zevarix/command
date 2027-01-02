@@ -1,3 +1,5 @@
+import { withoutWebGL2, readSave } from './browser'
+import { parseManifest } from '../src/manifest'
 import { test,expect,type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,11 +9,9 @@ const url=pathToFileURL(resolve('dist/Command.html')).href
 const menu=(p:Page)=>p.click('#navbuttons [data-do=menu]')
 const command=(p:Page,k:string)=>p.locator('[data-do="'+k+'"]:visible').last().click()
 const select=(p:Page,field:string,v:string)=>p.selectOption('[name='+field+']',v)
-const slot='command.stargazer.autosave'
-const save=(p:Page)=>p.evaluate(name=>JSON.parse(localStorage.getItem(name)!),slot)
 async function download(p:Page,selector:string){
  const [file]=await Promise.all([p.waitForEvent('download'),p.click(selector)])
- return JSON.parse(await readFile(await file.path(),'utf8'))
+ return readFile(await file.path(),'utf8')
 }
 test('Windward Span switches content, plays in 3D and returns from training without losing its opening',async({page:p})=>{
  const errors:string[]=[]
@@ -32,7 +32,7 @@ test('Windward Span switches content, plays in 3D and returns from training with
  await expect(images).toHaveCount(4)
  await images.evaluateAll(async imgs=>Promise.all(imgs.map(i=>(i as HTMLImageElement).decode())))
  expect(await images.first().getAttribute('src')).toMatch(/^data:image\/svg/)
- const original=await save(p)
+ const original=await readSave(p)
  await menu(p)
  await command(p,'sound')
  await expect(p.locator('#track-title')).toContainText('Effects only')
@@ -43,7 +43,7 @@ test('Windward Span switches content, plays in 3D and returns from training with
  await command(p,'exit-lesson')
  await expect(p.locator('#projection .tile')).toHaveCount(35)
  await expect(p.locator('#stage canvas')).toHaveCount(1)
- expect(await save(p)).toEqual(original)
+ expect(await readSave(p)).toEqual(original)
  await command(p,'manual')
  await expect(p.locator('.catalog button')).toHaveCount(13)
  await command(p,'close')
@@ -60,11 +60,8 @@ test('A whole Cloudbreak match, new defense at 47, and saved parent on a rectang
  await p.addInitScript(()=>{
   const later=window.setTimeout.bind(window)
   window.setTimeout=((h:TimerHandler,d?:number,...args:unknown[])=>later(h,d===520?5:d,...args)) as typeof window.setTimeout
-  const get=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])
-  }})
  })
+ await p.addInitScript(withoutWebGL2)
  await p.goto(url)
  await menu(p)
  await select(p,'pack','command.cloudbreak')
@@ -72,15 +69,15 @@ test('A whole Cloudbreak match, new defense at 47, and saved parent on a rectang
  await p.fill('#seed','2')
  await p.click('#setup button[type=submit]')
  await expect(p.locator('#veil h2')).toHaveText('7 – 4',{timeout:45000})
- const original=await save(p)
+ const original=await readSave(p)
  await command(p,'replay')
  await p.locator('#scrub').evaluate((b:HTMLInputElement)=>{b.value='47';b.dispatchEvent(new Event('change'))})
  await command(p,'fork')
  await command(p,'as-A')
  await p.click('[data-order=decline]')
- await expect.poll(async()=> (await save(p)).position.revision).toBeGreaterThan(47)
+ await expect.poll(async()=> (await readSave(p)).position.revision).toBeGreaterThan(47)
  await p.reload()
- const fork=await save(p)
+ const fork=await readSave(p)
  expect(fork.original).toEqual(original.position)
  expect(fork.position.tape.steps[47]).not.toEqual(original.position.tape.steps[47])
  await menu(p)
@@ -90,10 +87,7 @@ test('A whole Cloudbreak match, new defense at 47, and saved parent on a rectang
 test('Workshop edits, offline round trip, invalid inputs, saved draft isolation and portable recording',async({page:p})=>{
  const errors:string[]=[]
  p.on('pageerror',e=>errors.push(e.message))
- await p.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(get,this,[id,...args])
-  }})})
+ await p.addInitScript(withoutWebGL2)
  await p.goto(url)
  await menu(p)
  await command(p,'workshop')
@@ -119,10 +113,10 @@ test('Workshop edits, offline round trip, invalid inputs, saved draft isolation 
  await field('copies.kite.X1').fill('2')
  await edit('save')
  await expect(status).toContainText('Saved in this browser')
- const draft=await download(p,'[data-edit=export]')
- expect(draft.cards.X1).toMatchObject({name:'Flying Fox',mov:4})
+ const draft=parseManifest(await download(p,'[data-edit=export]'))
+ expect(draft.cards['X1']).toMatchObject({name:'Flying Fox',mov:4})
  expect(draft.map.tiles[14]).toBe('cover')
- expect(draft.decks.kite.slice(-2)).toEqual(['X1','X1'])
+ expect(draft.decks['kite']?.slice(-2)).toEqual(['X1','X1'])
  const inject=(data:Buffer)=>p.setInputFiles('#bench-file',{name:'draft.json',mimeType:'application/json',buffer:data})
  await inject(Buffer.alloc(262145))
  await expect(status).toContainText('256 KiB')
@@ -130,16 +124,17 @@ test('Workshop edits, offline round trip, invalid inputs, saved draft isolation 
  await expect(status).toContainText('script')
  await inject(Buffer.from(JSON.stringify(draft)))
  await expect(status).toContainText('Imported locally')
- expect(await download(p,'[data-edit=export]')).toEqual(draft)
+ expect(parseManifest(await download(p,'[data-edit=export]'))).toEqual(draft)
  await edit('play')
  await expect(p.locator('#left h1')).toHaveText('Long Passage')
  await expect(p.locator('.tile')).toHaveCount(40)
  await p.locator('[data-legal=deploy]').first().click()
  await expect(p.locator('#game')).toHaveAttribute('data-revision','2')
- const active=await save(p)
+ const active=await readSave(p)
  expect(active.custom).toEqual(draft)
  await menu(p)
- const recording=await download(p,'#panel [data-do=export]')
+ const recording:unknown=JSON.parse(await download(p,'#panel [data-do=export]'))
+ if(!recording || typeof recording !== 'object' || !('custom' in recording)) throw Error('Missing recording pack')
  expect(recording.custom).toEqual(draft)
  await command(p,'shelf')
  await p.click('#newslot button')
@@ -147,7 +142,7 @@ test('Workshop edits, offline round trip, invalid inputs, saved draft isolation 
  await p.evaluate(()=>localStorage.removeItem('command.workshop.v1'))
  await p.reload()
  await expect(p.locator('#game')).toHaveAttribute('data-revision','2')
- expect(await save(p)).toEqual(active)
+ expect(await readSave(p)).toEqual(active)
  await menu(p)
  await select(p,'pack','command.cloudbreak')
  await p.click('#setup button[type=submit]')
@@ -155,11 +150,11 @@ test('Workshop edits, offline round trip, invalid inputs, saved draft isolation 
  await menu(p)
  await p.setInputFiles('#open',{name:'recording.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(recording))})
  await expect(p.locator('#game')).toHaveAttribute('data-revision','2')
- expect(await save(p)).toEqual(active)
+ expect(await readSave(p)).toEqual(active)
  await menu(p)
  await command(p,'shelf')
  await p.click('[data-entry=restore]')
  await expect(p.locator('#panel')).not.toBeVisible()
- expect((await save(p)).position).toEqual(active.position)
+ expect((await readSave(p)).position).toEqual(active.position)
  expect(errors).toEqual([])
 })

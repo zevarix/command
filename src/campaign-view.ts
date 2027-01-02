@@ -1,3 +1,4 @@
+import {cardById} from './rules/cards'
 import { $,art,close,dialog,esc,icon,pad } from './ui'
 import { standardPack } from './pack'
 import type { Match } from './replay'
@@ -9,13 +10,13 @@ import './campaign.css'
 
 interface Options {
   game: Match
-  original?: Match
+  original?: Match|undefined
   back: ()=>void
   launch: (game:Match,source?:Match,cursor?:number)=>void
   debrief?: (current:Match,returnToReport:()=>void,verifiedParent?:Match)=>void
 }
 
-const missionArt=(key:Mission)=>esc(art(standardPack.cards[missions[key].art].art))
+const missionArt=(key:Mission)=>esc(art(cardById(standardPack.cards,missions[key].art).art))
 const ranks:Record<string,string>={'0':'Ready','1':'Veteran','2':'Elite','x':'Lost'}
 
 function route(stage:number,final:Mission|undefined){
@@ -29,7 +30,7 @@ function roster(game:Match,result?:Report){
     const rank=result?.ranks[i]??c.status
     const change=rank!==c.status
     return `<li data-rank="${rank}">
-      <img alt="" src="${esc(art(standardPack.cards[c.template].art))}">
+      <img alt="" src="${esc(art(cardById(standardPack.cards,c.template).art))}">
       <span><b>${c.name}</b> · ${c.role}<small>${c.id} · ${change&&rank!=='x'?'↑ ':''}${ranks[rank]}</small></span>
     </li>`
   }).join('')
@@ -146,12 +147,16 @@ export function openCampaign({game,original,back,launch,debrief}:Options){
       if(!target)return
       e.stopPropagation()
       try{
-        const action=target.dataset.orbit
+        const action=target.dataset['orbit']
         if(action==='back')return back()
         if(action==='resume')return close()
         if(action==='start')return launch(beginMission())
         if(action==='continue')return launch(beginMission(current))
-        if(action==='record')return show(entries[Number(target.dataset.index)].game)
+        if(action==='record'){
+      const entry=entries[Number(target.dataset['index'])]
+      if(entry)show(entry.game)
+      return
+    }
         if(action==='debrief'&&res)return debrief?.(current,()=>show(current),source)
         if(action==='compare'&&res&&source)return showComparison(source,current,undefined,undefined,()=>show(current),'Back to report')
         if(action==='origin'&&source)return show(source)

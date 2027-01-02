@@ -1,16 +1,17 @@
+import { required } from '../required'
 import { randomInt, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Leg, lock, qualifiedPack, type Side } from './leg'
 
 export { lock }
 type Pool = 'human' | 'ai'
-type Entrant = { id: string; pool: Pool }
+interface Entrant { id: string; pool: Pool }
 type Reason = 'clock' | 'integrity' | 'conduct'
-type Series = {
-  id: string; pool: Pool; legs: Leg[]; closed: number[]
+interface Series {
+  id: string; pool: Pool; legs: [Leg, ...Leg[]]; closed: number[]
   case?: { reporter: string; reason: Reason; ruling?: 'confirm' | 'void' }
 }
-type Order = { match: string; leg: number; revision: number; action: string }
+interface Order { match: string; leg: number; revision: number; action: string }
 
 function account(leg: Leg, id: string): Side {
   if (leg.players.A === id) return 'A'
@@ -20,8 +21,8 @@ function account(leg: Leg, id: string): Side {
 
 function verdict(series: Series) {
   const { legs, closed } = series
-  const results = legs.map((leg, i) => leg.result(closed[i])!)
-  const last = results.at(-1)!
+  const results = legs.map((leg, i) => required(leg.result(required(closed[i], 'leg closing time')), 'closed leg result'))
+  const last = required(results.at(-1), 'series result')
   const scoreA = last.reason === 'completed'
     ? results.reduce((sum, game) => sum + (game.winner === null ? .5 : Number(game.winner === legs[0].players.A)), 0) / results.length
     : Number(last.winner === legs[0].players.A)
@@ -104,7 +105,7 @@ export class Competition {
     }
     const players = randomInt(2) ? { A: id, B: other } : { A: other, B: id }
     const leg = new Leg(this.#pack, randomInt(2 ** 32), players, at, pool === 'human' ? 90_000 : 30_000)
-    const series = { id: randomUUID(), pool, legs: [leg], closed: [] }
+    const series: Series = { id: randomUUID(), pool, legs: [leg], closed: [] }
     this.#waiting.delete(other)
     this.#active.set(other, series)
     this.#active.set(id, series)
@@ -113,7 +114,7 @@ export class Competition {
   #current(id: string, match: string, leg: number) {
     const at = this.tick()
     const series = this.#active.get(id)
-    if (!series || match !== series.id || series.legs.length !== leg) throw Error('No such active leg')
+    if (match !== series?.id || series.legs.length !== leg) throw Error('No such active leg')
     const current = series.legs.at(-1)!
     return { at, series, current, side: account(current, id) }
   }
@@ -168,7 +169,7 @@ export class Competition {
    * evidence independently of either contestant's account of the result. */
   review(match: string) {
     const series = this.#closed(match)
-    const legs = series.legs.map((leg, i) => leg.audit(series.closed[i]))
+    const legs = series.legs.map((leg, i) => leg.audit(required(series.closed[i], 'leg closing time')))
     return structuredClone({ lock, legs, case: series.case, verdict: verdict(series) })
   }
 

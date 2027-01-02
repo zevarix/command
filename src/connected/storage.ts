@@ -27,13 +27,13 @@ export function persistentRooms(path:string, options:HostOptions={}) {
   try{
     db.exec('PRAGMA busy_timeout=5000; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL; BEGIN IMMEDIATE')
     if(!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='room_authority'").get()){
-      if(db.prepare("SELECT name FROM sqlite_master").get() || db.prepare('PRAGMA user_version').get()?.user_version!==0)
+      if(db.prepare("SELECT name FROM sqlite_master").get() || db.prepare('PRAGMA user_version').get()?.['user_version']!==0)
         throw Error('Unknown database. Select a new file for Command.')
       db.exec('CREATE TABLE room_authority (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL) STRICT; PRAGMA user_version=1')
       const initial=new Rooms(config).exportState()
       db.prepare('INSERT INTO room_authority VALUES (1,?)').run(JSON.stringify(initial))
     }
-    if(db.prepare('PRAGMA user_version').get()?.user_version!==1)throw Error('Unsupported room database version')
+    if(db.prepare('PRAGMA user_version').get()?.['user_version']!==1)throw Error('Unsupported room database version')
     db.exec('COMMIT')
 
     const load=db.prepare('SELECT payload FROM room_authority WHERE id=1')
@@ -43,7 +43,7 @@ export function persistentRooms(path:string, options:HostOptions={}) {
       let rejected:RoomError|undefined
       db.exec('BEGIN IMMEDIATE')
       try{
-        const raw=load.get()?.payload
+        const raw=load.get()?.['payload']
         if(typeof raw!=='string'||raw.length>262144)throw Error('Missing or oversized room checkpoint')
         const rooms=cache?.raw===raw?cache.rooms:Rooms.restore(JSON.parse(raw),config)
         // Persist rejected attempt counters and expired deadlines as well.

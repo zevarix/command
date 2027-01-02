@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {capture,cloudbreak} from '../src/autosave'
@@ -18,7 +19,7 @@ function run(p:Pack,o:LabOptions) {
   for(;;){const step=simulation.next(); if(step.done)return step.value}
 }
 
-test('Lab pairs the same seeds across deck assignments and initiative, verified against real Match tapes',()=>{
+void test('Lab pairs the same seeds across deck assignments and initiative, verified against real Match tapes',()=>{
   const report=run(pack,config)
   assert.deepEqual(report,run(pack,config))
   assert.equal(report.games.length,8)
@@ -38,11 +39,11 @@ test('Lab pairs the same seeds across deck assignments and initiative, verified 
   }
   const s=report.summary
   assert.equal(s.wins.A+s.wins.B+s.draws,8)
-  assert.equal(s.factions.response+s.factions.security+s.draws,8)
+  assert.equal(fixtureAt(s.factions, 'response')+fixtureAt(s.factions, 'security')+s.draws,8)
   assert.equal(s.firstShare,(s.first+.5*s.draws)/8)
 })
 
-test('Mirror matches avoid duplicated games and draws count as half',()=>{
+void test('Mirror matches avoid duplicated games and draws count as half',()=>{
   const result=run(cloudbreak,{...config,rounds:1,decks:['kite','kite'],bots:['objective','adaptive']})
   assert.equal(gamesPerSeed(result.options.decks),2)
   assert.equal(result.summary.firstShare,.5)
@@ -51,7 +52,7 @@ test('Mirror matches avoid duplicated games and draws count as half',()=>{
   assert.equal(summarize([]).firstShare,null)
 })
 
-test('Simulation validates Workshop definitions and leaves the original game and pack untouched',()=>{
+void test('Simulation validates Workshop definitions and leaves the original game and pack untouched',()=>{
   const custom=loadManifest({...second,id:'custom.couriers'})
   const session={game:new Match(custom,setup(7,['kite','tide'])),modes:{A:'human' as const,B:'easy' as const}}
   const before=JSON.stringify([capture(session),custom])
@@ -59,7 +60,8 @@ test('Simulation validates Workshop definitions and leaves the original game and
     armor:'facing',turns:'reinforce',trial:false,count:1}
   const iterator=simulate(custom,options)
   assert.equal(iterator.next().done,false)
-  for(const _step of iterator)break
+  for(const step of iterator){assert.equal(step,undefined);break}
+ assert.equal(iterator.next().done,true)
   const r=run(custom,options)
   assert.deepEqual(r,run(loadManifest(r.custom!),r.options))
   assert.equal(JSON.stringify([capture(session),custom]),before)
@@ -68,7 +70,7 @@ test('Simulation validates Workshop definitions and leaves the original game and
   assert.throws(()=>run(custom,{...options,trial:true}),/bundled/)
 })
 
-test('Lab rejects invalid opponents, seed ranges, unknown decks and out-of-bounds runs',()=>{
+void test('Lab rejects invalid opponents, seed ranges, unknown decks and out-of-bounds runs',()=>{
   for(const changes of [{bots:['human','easy']},{bots:['toString','easy']},{decks:['x','kite']},
     {count:0},{count:maxSeeds+1},{count:2.5},{rounds:21},{goal:31},{seed:-1},{seed:NaN},
     {seed:0x100000000},{armor:'facing'},{turns:'unknown'},{mode:'unknown'}]){

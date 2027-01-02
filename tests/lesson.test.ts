@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {readFileSync} from 'node:fs'
+import {recording} from './recordings'
 import {Match} from '../src/replay'
 import {pack} from '../src/pack'
 
-const read=(name:string)=>JSON.parse(readFileSync('tests/fixtures/'+name+'.json','utf8'))
-test('archived UI exercise remains playable at the decisive shot',()=>{
- const cover=Match.load(pack,read('relay-07')),decline=Match.load(pack,read('relay-07-decline'))
+void test('archived UI exercise remains playable at the decisive shot',()=>{
+ const cover=Match.load(pack,recording('relay-07')),decline=Match.load(pack,recording('relay-07-decline'))
  assert.equal(decline.branch?.recording,cover.id)
- const cursor=decline.branch!.revision
+ const cursor=decline.branch.revision
  assert.equal(cursor,15)
- assert.equal(cover.snapshot(cursor).hash,decline.branch!.stateHash)
+ assert.equal(cover.snapshot(cursor).hash,decline.branch.stateHash)
  const attempt=cover.fork(cursor)
  const {self,legal,pending,active}=attempt.view()
  assert.equal(self,'A')

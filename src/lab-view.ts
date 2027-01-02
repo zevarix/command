@@ -1,3 +1,4 @@
+import {required} from './required'
 import {gamesPerSeed,maxSeeds,simulate,summarize,type LabGame,type LabOptions,type LabReport} from './lab'
 import {opponentNames,type Difficulty} from './opponents'
 import {foundations} from './pack'
@@ -78,9 +79,9 @@ export function openLab(back:()=>void,packs:Map<string,Pack>,initial:string) {
   const cap=()=>input('rounds').valueAsNumber=elimination()?20:content().rules.rounds
   function updatePack() {
     const pack=content(), factions=(pack.presentation??foundations).factions
-    const ids=Object.keys(pack.decks), items=Object.fromEntries(ids.map(id=>[id,factions[id]]))
-    select('deckA').innerHTML=list(items,ids[0])
-    select('deckB').innerHTML=list(items,ids[1])
+    const ids=Object.keys(pack.decks), items=Object.fromEntries(ids.map(id=>[id,factions[id]??id]))
+    select('deckA').innerHTML=list(items,required(ids[0],'first deck'))
+    select('deckB').innerHTML=list(items,required(ids[1],'second deck'))
     input('goal').valueAsNumber=pack.rules.goal
     cap()
   }

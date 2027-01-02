@@ -1,3 +1,4 @@
+import { required } from '../required'
 import * as T from 'three'
 
 export type Point = [number, number, number]
@@ -22,6 +23,10 @@ function circle(radius: number, steps: number, start = 0, arc = turn): Ring {
     const a = start + i * arc / steps
     return [Math.cos(a) * radius, Math.sin(a) * radius]
   })
+}
+
+function vertex(ring: T.Vector3[], index: number) {
+  return required(ring[index], 'mesh vertex')
 }
 
 class Facets {
@@ -83,19 +88,23 @@ export class Metal {
     const batch = this.finish(tint)
     for (let i = 0; i < a.length - (closed ? 0 : 1); i++) {
       const j = (i + 1) % a.length
-      batch.triangle(tint, a[i], b[i], b[j])
-      batch.triangle(tint, a[i], b[j], a[j])
+      batch.triangle(tint, vertex(a, i), vertex(b, i), vertex(b, j))
+      batch.triangle(tint, vertex(a, i), vertex(b, j), vertex(a, j))
     }
   }
 
   private solid(tint: Finish, layers: T.Vector3[][]) {
     const batch = this.finish(tint)
-    const a = layers[0], b = layers[layers.length - 1]
+    const a = required(layers[0], 'bottom layer'), b = required(layers.at(-1), 'top layer')
     for (let i = 2; i < a.length; i++) {
-      batch.triangle(tint, a[0], a[i - 1], a[i])
-      batch.triangle(tint, b[0], b[i], b[i - 1])
+      batch.triangle(tint, vertex(a, 0), vertex(a, i - 1), vertex(a, i))
+      batch.triangle(tint, vertex(b, 0), vertex(b, i), vertex(b, i - 1))
     }
-    for (let i = 1; i < layers.length; i++) this.bridge(tint, layers[i - 1], layers[i])
+    let previous = a
+    for (const layer of layers.slice(1)) {
+      this.bridge(tint, previous, layer)
+      previous = layer
+    }
   }
 
   // Dimensions and origins describe the center of the full solid in tile units.

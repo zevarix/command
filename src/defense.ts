@@ -1,4 +1,4 @@
-import { $, esc, icon } from './ui'
+import { esc, icon } from './ui'
 import type { Action } from './types'
 import './defense.css'
 
@@ -49,10 +49,10 @@ export function orderTips(){
   hide()
   if(!b.isConnected)return
   current=b
-  const name=b.dataset.tipName??(b.dataset.defense==='brace'?'Brace · 1 AP':'Guard · 1 AP')
+  const name=b.dataset['tipName']??(b.dataset['defense']==='brace'?'Brace · 1 AP':'Guard · 1 AP')
   const container=b.closest('dialog')??document.body
   if(tip.parentNode!==container)container.appendChild(tip)
-  tip.innerHTML=`<strong>${esc(name)}</strong>${esc(b.dataset.tip)}`
+  tip.innerHTML=`<strong>${esc(name)}</strong>${esc(b.dataset['tip'])}`
   tip.hidden=false
   b.setAttribute('aria-describedby',tip.id)
   place()
@@ -74,7 +74,7 @@ export function orderTips(){
   pending=window.setTimeout(()=>{held=b;show(b)},450)
  },true)
  document.addEventListener('pointermove',e=>{
-  if(press&&press.pointerId===e.pointerId&&Math.hypot(press.clientX-e.clientX,press.clientY-e.clientY)>10){
+  if(press?.pointerId===e.pointerId&&Math.hypot(press.clientX-e.clientX,press.clientY-e.clientY)>10){
    held=button(press)??undefined;press=undefined;hide()
   }
  },true)

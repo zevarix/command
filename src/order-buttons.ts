@@ -1,3 +1,4 @@
+import {cardById} from './rules/cards'
 import {esc,icon,pos} from './ui'
 import {pack} from './presentation'
 import type {Action,Piece} from './types'
@@ -11,10 +12,10 @@ export function hitAngle(a:Action,pieces:readonly Piece[]){
 }
 
 const guard='Take 1 less damage on the next hit this round, to a minimum of 1. Splash damage bypasses Guard.'
-function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean){
+function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean):[string,string,string]{
  const target=pieces.find(p=>p.id===a.target)
  const actor=pieces.find(p=>p.id===a.piece)
- const cost=a.card?pack.cards[a.card].cost+' CP':'1 AP'
+ const cost=a.card?cardById(pack.cards,a.card).cost+' CP':'1 AP'
  const angle=hitAngle(a,pieces)
  switch(a.kind){
   case 'face':return ['north','Free','Turn this unit and end its turn. Front −1 damage, sides +1, rear +2.']
@@ -32,14 +33,14 @@ function describe(a:Action,pieces:readonly Piece[],end:boolean,facing:boolean){
     end?['flag','','Second pass. Score occupied sites and switch who goes first next round.']:['pass','','Give your opponent a turn. If they pass too, held sites score.']
   case 'decline':return ['decline','0 CP','Take '+a.damage+' damage. Keep your card and your reaction.']
   case 'react':return ['shield',a.card?cost:'0 CP','Take '+a.damage+' damage. Uses your one reaction this round.'+(a.card?' Discards this card.':'')]
-  case 'tactic':return [pack.cards[a.card!].effect==='heal'?'repair':'bolt',cost,pack.cards[a.card!].text]
+  case 'tactic':return [cardById(pack.cards,a.card!).effect==='heal'?'repair':'bolt',cost,cardById(pack.cards,a.card!).text]
   case 'deploy':return ['deploy',cost,'Deploy on '+pos(a.cell!)+'. This unit is ready next round.']
   case 'ability':{
-   const effect=actor&&pack.cards[actor.card].effect
+   const effect=actor&&cardById(pack.cards,actor.card).effect
    switch(effect){
     case 'mark':return ['mark',cost,'The next friendly attack on this enemy gets +1 ATK this round.']
     case 'protect':return ['protect',cost,'Give an adjacent ally Guard. It takes 1 less damage on the next hit this round, to a minimum of 1. Splash damage bypasses Guard.']
-    case 'repair':return ['repair',cost,'Restore '+(target?Math.min(2,pack.cards[target.card].hp-target.hp):'up to 2')+' HP to this ally.']
+    case 'repair':return ['repair',cost,'Restore '+(target?Math.min(2,cardById(pack.cards,target.card).hp-target.hp):'up to 2')+' HP to this ally.']
     case 'generate':return ['deploy','1 AP + 1 CP','Use a charge to create a token. It is ready next round.']
     case 'brace':return ['shield',cost,'Gain Guard and +1 range on your next shot this turn.']
    }

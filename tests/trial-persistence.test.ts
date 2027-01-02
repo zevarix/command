@@ -1,3 +1,4 @@
+import { jsonRoundTrip } from './fixtures'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { capture, cloudbreak, matchPack, openRecording, portableRecording, resolveSave, restore } from '../src/autosave'
@@ -10,7 +11,6 @@ import type { Kind } from '../src/types'
 import { skirmishPack, victoryOptions } from '../src/victory'
 
 const modes = { A: 'human', B: 'standard' } as const
-const json = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 function play(game: Match, kind: Kind, cell?: number, card?: string) {
   const action = game.view().legal.find(a => a.kind === kind &&
     (cell === undefined || cell === a.cell) && (card === undefined || card === a.card))
@@ -18,7 +18,7 @@ function play(game: Match, kind: Kind, cell?: number, card?: string) {
   return game.play({ action: action.id, seat: game.decision, revision: game.length })
 }
 
-test('pre-trial recordings keep their exact content, initial state and transcript identities', () => {
+void test('pre-trial recordings keep their exact content, initial state and transcript identities', () => {
   // From 08cba6f with seed 275, B opening and both seats passing.
   for (const [base, turns, rules, content, initial, id] of [
     [pack, 'classic', 'command.duel@1', '85e09edeeceee484', 'd79f41d54b7a10c7', '14e8e4c51da99553'],
@@ -31,7 +31,7 @@ test('pre-trial recordings keep their exact content, initial state and transcrip
     play(game, 'pass')
     const tape = game.exportPrivate()
     assert.deepEqual([tape.rules, tape.content, tape.initial], [rules, content, initial])
-    const loaded = openRecording(json(portableRecording(tape)))
+    const loaded = openRecording(jsonRoundTrip(portableRecording(tape)))
     assert.equal(loaded.id, id)
     assert.equal(loaded.contentPack().rules.balance, undefined)
   }
@@ -39,7 +39,7 @@ test('pre-trial recordings keep their exact content, initial state and transcrip
 
 for (const base of [pack, cloudbreak]) {
   for (const mode of ['vp', 'elimination'] as const) {
-    test(base.map.id + ' ' + mode + ' trial restores the exact replay, shelf cursor and alternate line', () => {
+    void test(base.map.id + ' ' + mode + ' trial restores the exact replay, shelf cursor and alternate line', () => {
       const options = { mode, goal: 17, rounds: 3 }
       const rules = 'command.duel.skirmish.' + mode + '.17.3.turns.full.balance1@1'
       const trial = skirmishPack(base, options, 'full', true)
@@ -77,13 +77,13 @@ for (const base of [pack, cloudbreak]) {
       const tape = game.exportPrivate()
       assert.equal(tape.rules, rules)
       assert.throws(() => openRecording({ ...tape, rules: rules.replace('.balance1', '') }))
-      const original = openRecording(json(portableRecording(tape)))
+      const original = openRecording(jsonRoundTrip(portableRecording(tape)))
       assert.deepEqual(original.exportPrivate(), tape)
       const replay = openSlot(parseEntry(JSON.stringify(makeSlot('Trial', { game: original, modes }, cursor))))
       assert.ok('game' in replay)
       assert.equal(replay.cursor, cursor)
       const branch = replay.game.fork(cursor)
-      const data = json(capture({ game: branch, original, modes }))
+      const data = jsonRoundTrip(capture({ game: branch, original, modes }))
       assert.throws(() => restore(standard, data))
       const saved = restore(resolveSave(data), data)
       assert.deepEqual(saved.game.view(), decision)
@@ -94,7 +94,7 @@ for (const base of [pack, cloudbreak]) {
         assert.equal(response.events.some(e => e.kind === 'guard'), false)
         assert.equal(saved.game.view().autoGuardUsed, true)
       } else play(saved.game, 'deploy')
-      const alternate = openRecording(json(portableRecording(saved.game.exportPrivate())))
+      const alternate = openRecording(jsonRoundTrip(portableRecording(saved.game.exportPrivate())))
       assert.equal(alternate.branch?.recording, game.id)
       assert.deepEqual(alternate.snapshot(), saved.game.snapshot())
       assert.deepEqual(saved.original?.exportPrivate(), tape)
@@ -102,7 +102,7 @@ for (const base of [pack, cloudbreak]) {
   }
 }
 
-test('forged directional, campaign and non-Full trial keys cannot select the trial', () => {
+void test('forged directional, campaign and non-Full trial keys cannot select the trial', () => {
   const mission = campaignPack('command.duel.orbit.tunnel.210x00000000.0123456789abcdef@1')!
   const defaults = victoryOptions(pack)
   for (const base of [directionalPack(pack), directionalPack(cloudbreak), mission]) {

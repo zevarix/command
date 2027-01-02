@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import { objectives, paths } from './geometry'
 import { threatMap } from './intel'
 import { mobile } from './rules/choices'
@@ -17,7 +19,7 @@ export function openRoutes(pack:Pack, view:Observation, ready:Piece[]) {
     (!pack.rules.elimination || pack.map.tiles[cell]==='relay' && view.round<pack.rules.rounds))
   const routes:{cell:number, unit:Piece}[]=[]
   for(const unit of ready){
-    const card=pack.cards[unit.card]
+    const card=cardById(pack.cards,unit.card)
     if(!mobile(card)||!sites.length)continue
     const budget=Math.max(1,card.mov-Number(!!unit.slowed))
     const reach=paths(pack.map,blocked,unit.cell,budget,card.effect==='hover')
@@ -32,11 +34,11 @@ export function openRoutes(pack:Pack, view:Observation, ready:Piece[]) {
 export function advise(pack: Pack, view: Observation) {
   const pass=view.legal.find(a=>a.kind==='pass')
   if (view.decision!==view.self || !pass || view.outcome || view.pending || view.activation) return
-  const player=view.players[view.self]
+  const player=required(view.players[view.self],'advised player')
   const budget=bankForecast(pack,view.round,player.cp)
   const available=new Set(view.legal.filter(a=>a.kind==='deploy'||a.kind==='tactic').map(a=>a.card))
   const playable=view.hand.filter(id=>available.has(id))
-  const covers=view.hand.filter(id=>pack.cards[id].effect==='cover')
+  const covers=view.hand.filter(id=>cardById(pack.cards,id).effect==='cover')
   const ready=view.pieces.filter(p=>view.legal.some(a=>a.kind==='activate'&&a.piece===p.id))
   const routes=openRoutes(pack,view,ready)
   const closes=view.passes>0&&!view.followUp
@@ -47,7 +49,7 @@ export function advise(pack: Pack, view: Observation) {
   if(!closes){
     const held=objectives(pack.map).filter(cell=>
       (!pack.rules.elimination || pack.map.tiles[cell]==='relay' && !budget.last) &&
-      view.pieces.some(p=>p.cell===cell && p.owner===view.self && mobile(pack.cards[p.card])))
+      view.pieces.some(p=>p.cell===cell && p.owner===view.self && mobile(cardById(pack.cards,p.card))))
     if(held.length){
       const threats=threatMap(pack,view,enemy,'current')
       for(const cell of held){
@@ -56,7 +58,7 @@ export function advise(pack: Pack, view: Observation) {
       }
     }
   }
-  const reserve=!closes&&!player.reacted&&covers.some(id=>pack.cards[id].cost<=player.cp)
+  const reserve=!closes&&!player.reacted&&covers.some(id=>cardById(pack.cards,id).cost<=player.cp)
   return {budget,ready,playable,covers,reserve,routes,exposed,closes,pass}
 }
 

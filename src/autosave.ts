@@ -12,9 +12,9 @@ import {isOpponent,type Difficulty} from './opponents'
 
 export type Mode='human'|Difficulty
 export type Modes=Record<string,Mode>
-export type Session={game:Match;modes:Modes;original?:Match}
-export type Save={format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot;custom?:Manifest}
-type Focus={tile:number|null;selected:number|null;cardIndex:number|null;replay:number|null}
+export interface Session{game:Match;modes:Modes;original?:Match|undefined}
+export interface Save{format:'command.autosave/1';position:Snapshot;modes:Modes;original?:Snapshot;custom?:Manifest}
+interface Focus{tile:number|null;selected:number|null;cardIndex:number|null;replay:number|null}
 type Slot=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 // Keep one slot across web builds. The engine verifies content and rules compatibility.
 export const saveKey='command.stargazer.autosave'
@@ -60,7 +60,7 @@ export function embedded(pack:Pack):Manifest|undefined{
  assertCustom(m)
  return m
 }
-type Bundle={format:'command.recording/1';custom:Manifest;tape:Transcript}
+interface Bundle{format:'command.recording/1';custom:Manifest;tape:Transcript}
 export function portableRecording(tape:Transcript,custom?:Manifest):Transcript|Bundle{
  return custom?{format:'command.recording/1',custom,tape}:tape
 }
@@ -76,13 +76,13 @@ export function openRecording(data:Transcript|Bundle){
 const focusTip=({hash,tape}:Snapshot)=>tape.pack===packId(standardPack)&&tape.rules===key(standardPack)?hash:tape.content+':'+hash
 
 export function restore(pack:Pack,data:Save):Session{
- if(data?.format!=='command.autosave/1'||!validMode(data.modes?.A)||!validMode(data.modes?.B)||
+ if(data?.format!=='command.autosave/1'||!validMode(data.modes?.['A'])||!validMode(data.modes?.['B'])||
     Object.keys(data.modes).length!==2)throw Error('Unknown save format')
  const game=Match.restore(pack,data.position)
  const original=data.original===undefined?undefined:Match.restore(pack,data.original)
  if(original){
   const parent=game.branch
-  if(!original.result||!parent||parent.recording!==original.id||
+  if(!original.result||parent?.recording!==original.id||
      parent.stateHash!==original.snapshot(parent.revision).hash)throw Error('Wrong branch source')
  }
  return {game,modes:data.modes,original}
@@ -91,7 +91,7 @@ export function restore(pack:Pack,data:Save):Session{
 export function capture({game,modes,original}:Session):Save{
  const position=game.snapshot()
  const custom=position.tape.pack.startsWith('custom.')?embedded(game.contentPack()):undefined
- return {format:'command.autosave/1',position,modes,original:original?.snapshot(),...(custom?{custom}:{})}
+ return {format:'command.autosave/1',position,modes,...(original?{original:original.snapshot()}:{}),...(custom?{custom}:{})}
 }
 
 export class Autosave {
@@ -107,12 +107,12 @@ export class Autosave {
   if(this.#last===null)return
   try{
    if(this.#last.length>maxSize)throw Error('Save too large')
-   const data:Save=JSON.parse(this.#last)
+   const data=JSON.parse(this.#last) as Save
    const rules=pack===standardPack?resolveSave(data):pack
    const session=restore(rules,data)
    this.#tip=focusTip(data.position)
    return session
-  }catch{this.problem='incompatible'}
+  }catch{this.problem='incompatible';return}
  }
  // A tab that has fallen behind must never replace the newer match on its next move.
  check(){
@@ -146,32 +146,34 @@ export class Autosave {
  requirements(){
   if(this.problem!=='incompatible'||!this.#last||this.#last.length>maxSize)return ''
   try{
-   const tape=JSON.parse(this.#last)?.position?.tape
+   const tape=(JSON.parse(this.#last) as Partial<Save> | null)?.position?.tape
    const ids=[tape?.rules,tape?.pack,tape?.content]
    if(ids.every((x,i)=>typeof x==='string'&&x.length<=(i===0?maxRulesKeyLength:100)))return ids.join(' · ')
-  }catch{}
+  }catch{ /* Invalid saves have no requirements to display. */ }
   return ''
  }
  // If a build cannot read an earlier solo recording, preserve a copy for its original build.
  recovery(){
   if(this.problem!=='incompatible'||!this.#last||this.#last.length>maxSize)return
   try{
-   const data:Save=JSON.parse(this.#last)
-   if(data.format==='command.autosave/1'&&validMode(data.modes?.A)&&validMode(data.modes?.B)&&
-     !(data.modes.A==='human'&&data.modes.B==='human')&&data.position?.tape?.format==='command.local/1')
+   const data=JSON.parse(this.#last) as Save
+   if(data.format==='command.autosave/1'&&validMode(data.modes?.['A'])&&validMode(data.modes?.['B'])&&
+     !(data.modes['A']==='human'&&data.modes['B']==='human')&&data.position?.tape?.format==='command.local/1')
     return portableRecording(data.position.tape,data.custom)
   }catch{ /* A damaged slot can still be explicitly cleared. */ }
+  return undefined
  }
  // Focus belongs to the tab. Scrubbing and comparing units never write a new match.
  remember(focus:Focus){
   if(this.problem||!this.#tip)return
-  try{window.sessionStorage.setItem(focusKey,JSON.stringify({tip:this.#tip,...focus}))}catch{}
+  try{window.sessionStorage.setItem(focusKey,JSON.stringify({tip:this.#tip,...focus}))}catch{ /* Session storage can be unavailable. */ }
  }
  focus(){
   if(!this.#tip)return
   try{
-   const data=JSON.parse(window.sessionStorage.getItem(focusKey)??'null')
-   if(data?.tip===this.#tip)return data as Focus
-  }catch{}
+   const data=JSON.parse(window.sessionStorage.getItem(focusKey)??'null') as (Focus & {tip:string}) | null
+   if(data?.tip===this.#tip)return data
+  }catch{ /* Ignore unavailable or invalid tab state. */ }
+  return undefined
  }
 }

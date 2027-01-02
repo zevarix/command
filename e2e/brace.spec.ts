@@ -1,3 +1,4 @@
+import { withoutWebGL2 } from './browser'
 import {test,expect} from '@playwright/test'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -21,12 +22,7 @@ function position(){
 }
 
 test.beforeEach(async({page})=>{
- await page.addInitScript(()=>{
-  const original=HTMLCanvasElement.prototype.getContext
-  Object.defineProperty(HTMLCanvasElement.prototype,'getContext',{value:function(id:string,...args:unknown[]){
-   return id==='webgl2'?null:Reflect.apply(original,this,[id,...args])
-  }})
- })
+ await page.addInitScript(withoutWebGL2)
  await page.goto(pathToFileURL(resolve('dist/Command.html')).href)
  await page.locator('#navbuttons [data-do=menu]').press('Enter')
  await page.locator('#open').setInputFiles({name:'support.json',mimeType:'application/json',buffer:position()})
@@ -112,7 +108,7 @@ test.describe('small touch display',()=>{
   const badge=page.locator('[data-cell="3"] .ward.braced')
   await expect(badge).toBeVisible()
   await expect(badge.locator('svg')).toHaveCount(2)
-  for(const [width,height] of [[320,568],[360,640],[568,320],[320,568]]){
+  for(const [width,height] of [[320,568],[360,640],[568,320],[320,568]] as const){
    await page.setViewportSize({width,height})
    await expect.poll(()=>badge.evaluate(el=>{
     const hp=el.parentElement!.querySelector('.hp')!.getBoundingClientRect()

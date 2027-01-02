@@ -1,6 +1,8 @@
+import {required} from '../src/required'
+import { fixtureAt, jsonRoundTrip } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import { Autosave, saveKey } from '../src/autosave'
+import { Autosave,capture, saveKey } from '../src/autosave'
 import { Match } from '../src/replay'
 import { pack, setup } from '../src/pack'
 import fixture from './fixtures/relay-07.json' with {type:'json'}
@@ -19,18 +21,18 @@ function local(){
  return {data,slot,open}
 }
 
-test('save verifies the game at the decision boundary and keeps both controllers',()=>{
+void test('save verifies the game at the decision boundary and keeps both controllers',()=>{
  const {open,data}=local()
  const game=fresh()
  const save=open()
  assert.equal(save.read(pack),undefined)
- game.play({seat:'A',revision:0,action:game.view().legal[0].id})
+ game.play({seat:'A',revision:0,action:fixtureAt(game.view().legal, 0).id})
  save.write({game,modes})
  const saved=open().read(pack)!
  assert.deepEqual(saved.game.exportPrivate(),game.exportPrivate())
  assert.deepEqual(saved.modes,modes)
  const raw=data.get(saveKey)!
- const built=JSON.parse(raw)
+ const built=jsonRoundTrip(capture({game,modes}),raw)
  for(const bad of [
   'invalid JSON', '', JSON.stringify({...built,format:'command.autosave/2'}),
   JSON.stringify({...built,modes:{A:'unknown',B:'human'}}),
@@ -45,7 +47,7 @@ test('save verifies the game at the decision boundary and keeps both controllers
  }
 })
 
-test('unknown content preserves the existing save and offers the earlier solo recording',()=>{
+void test('unknown content preserves the existing save and offers the earlier solo recording',()=>{
  const {open,data}=local()
  const game=fresh()
  const old={...pack,version:'other'}
@@ -64,7 +66,7 @@ test('unknown content preserves the existing save and offers the earlier solo re
  }
 })
 
-test('a stale tab cannot replace or clear a newer game, including after a failed write',()=>{
+void test('a stale tab cannot replace or clear a newer game, including after a failed write',()=>{
  const {open,slot,data}=local()
  const game=fresh(),first=open()
  first.write({game,modes})
@@ -90,7 +92,7 @@ test('a stale tab cannot replace or clear a newer game, including after a failed
  assert.equal(blocked.clear(),false)
 })
 
-test('a saved branch verifies the original, including the source decision',()=>{
+void test('a saved branch verifies the original, including the source decision',()=>{
  const {open,data}=local()
  const original=Match.load(pack,fixture as Transcript)
  const game=original.fork(15)
@@ -98,7 +100,7 @@ test('a saved branch verifies the original, including the source decision',()=>{
  const restored=open().read(pack)!
  assert.deepEqual(restored.game.view().pending,game.view().pending)
  assert.equal(restored.original!.id,original.id)
- const raw=JSON.parse(data.get(saveKey)!)
+ const raw=jsonRoundTrip(capture({game,modes,original}),required(data.get(saveKey),'stored autosave'))
  raw.original=fresh().snapshot()
  data.set(saveKey,JSON.stringify(raw))
  assert.equal(open().read(pack),undefined)

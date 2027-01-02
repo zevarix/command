@@ -1,3 +1,4 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { balancedPack, openingBonus } from '../src/balance'
@@ -27,7 +28,7 @@ function act(state: State, kind: Kind, cell?: number, content = battle) {
 }
 
 for (const base of [pack, windward]) {
-  test(base.map.id + ' gives only the second side extra opening CP, preserves the shuffle and normal banking', () => {
+  void test(base.map.id + ' gives only the second side extra opening CP, preserves the shuffle and normal banking', () => {
     const trial = skirmishPack(base, victoryOptions(base), 'full', true)
     const baseline = skirmishPack(base, victoryOptions(base), 'full')
     const removal = elimination(base)
@@ -39,32 +40,32 @@ for (const base of [pack, windward]) {
       const start = setup(3, Object.keys(base.decks), first)
       const before = create(baseline, start)
       const state = create(trial, start)
-      assert.equal(state.players[first].cp, 5)
-      assert.equal(state.players[later].cp, base === windward ? 7 : 6)
+      assert.equal(fixtureAt(state.players, first).cp, 5)
+      assert.equal(fixtureAt(state.players, later).cp, base === windward ? 7 : 6)
       assert.deepEqual(create(removal, start), before)
       assert.deepEqual(before.players[first], state.players[first])
       assert.deepEqual(before.players[later], { ...state.players[later], cp: 5 })
-      state.players[later].cp = 1
+      fixtureAt(state.players, later).cp = 1
       const next = act(act(state, 'pass', undefined, trial), 'pass', undefined, trial)
       assert.equal(next.round, 2)
       assert.equal(next.first, first)
-      assert.equal(next.players[later].cp, 6)
-      assert.equal(next.players[first].cp, 7)
+      assert.equal(fixtureAt(next.players, later).cp, 6)
+      assert.equal(fixtureAt(next.players, first).cp, 7)
     }
   })
 }
 
-test('Windward VP restricts both deployment rows while leaving A, D and G traversable', () => {
+void test('Windward VP restricts both deployment rows while leaving A, D and G traversable', () => {
   const content = skirmishPack(windward, victoryOptions(windward), 'full', true)
   assert.deepEqual(content.map.deployment, { A: [1, 2, 4, 5], B: [29, 30, 32, 33] })
   assert.deepEqual(content.map.tiles, windward.map.tiles)
-  assert.deepEqual(windward.map.deployment.A, [0, 1, 2, 3, 4, 5, 6])
+  assert.deepEqual(windward.map.deployment['A'], [0, 1, 2, 3, 4, 5, 6])
   for (const seat of ['A', 'B'] as const) {
     const s = create(content, setup(12, Object.keys(content.decks), seat))
     const deployment = legal(content, s).filter(a => a.kind === 'deploy')
     assert.deepEqual([...new Set(deployment.map(a => a.cell))], content.map.deployment[seat])
     const offset = seat === 'A' ? 0 : 28
-    for (const [home, destination] of [[1, 0], [2, 3], [5, 6]]) {
+    for (const [home, destination] of [[1, 0], [2, 3], [5, 6]] as const) {
       const placed = act(s, 'deploy', offset + home, content)
       const next = act(act(placed, 'pass', undefined, content), 'pass', undefined, content)
       const ready = act(next, 'activate', offset + home, content)
@@ -73,7 +74,7 @@ test('Windward VP restricts both deployment rows while leaving A, D and G traver
   }
 })
 
-test('balance rejects unsupported packs and modes without mutating the installed pack', () => {
+void test('balance rejects unsupported packs and modes without mutating the installed pack', () => {
   assert.throws(() => balancedPack(pack))
   const base = skirmishPack(pack, victoryOptions(pack), 'full')
   assert.throws(() => balancedPack({ ...base, id: 'custom.duel' }))
@@ -83,17 +84,17 @@ test('balance rejects unsupported packs and modes without mutating the installed
 })
 
 function unit(card: string, owner: string, cell: number): Piece {
-  return { id: 'p'+cell, card, owner, cell, hp: pack.cards[card].hp, ready: true }
+  return { id: 'p'+cell, card, owner, cell, hp: fixtureAt(pack.cards, card).hp, ready: true }
 }
 function fight() {
   const s = create(battle, setup(42, undefined, 'B'))
-  s.players.A.hand = ['R01']
-  s.players.B.hand = ['S01']
+  fixtureAt(s.players, 'A').hand = ['R01']
+  fixtureAt(s.players, 'B').hand = ['S01']
   s.pieces = [unit('S03', 'B', 23), unit('R01', 'A', 24), unit('S01', 'B', 17)]
   return s
 }
 
-test('preview and resolution use the same reduced damage, once per match for the side moving second', () => {
+void test('preview and resolution use the same reduced damage, once per match for the side moving second', () => {
   const start = act(fight(), 'activate', 23)
   const shot = order(battle, start, 'attack')
   assert.equal(shot.damage, 2)
@@ -101,10 +102,10 @@ test('preview and resolution use the same reduced damage, once per match for the
   assert.equal(start.autoGuardUsed, undefined)
   const { state, events } = send(battle, start, shot)
   assert.deepEqual(events.map(e => e.kind), ['attack', 'guard', 'damage', 'status'])
-  assert.match(events[1].text, /A uses automatic Guard at D4/)
-  assert.equal(state.pieces[1].hp, 2)
-  assert.equal(state.pieces[1].guard, undefined)
-  assert.equal(state.players.A.reacted, false)
+  assert.match(fixtureAt(events, 1).text, /A uses automatic Guard at D4/)
+  assert.equal(fixtureAt(state.pieces, 1).hp, 2)
+  assert.equal(fixtureAt(state.pieces, 1).guard, undefined)
+  assert.equal(fixtureAt(state.players, 'A').reacted, false)
   assert.equal(state.autoGuardUsed, true)
   const spectator = observe(battle, state, 'spectator')
   assert.equal(spectator.autoGuardUsed, true)
@@ -126,9 +127,9 @@ test('preview and resolution use the same reduced damage, once per match for the
   assert.equal(incoming.autoGuard, undefined)
 })
 
-test('automatic Guard prevents Shield Link stacking but a card reaction is still optional', () => {
+void test('automatic Guard prevents Shield Link stacking but a card reaction is still optional', () => {
   const s = fight()
-  s.players.A.hand.push('N02')
+  fixtureAt(s.players, 'A').hand.push('N02')
   s.pieces.push(unit('R05', 'A', 25))
   const start = act(s, 'activate', 23)
   const plain = elimination(pack, false)
@@ -140,39 +141,39 @@ test('automatic Guard prevents Shield Link stacking but a card reaction is still
   assert.equal(pending.decision, 'A')
   assert.equal(pending.pending?.autoGuard, true)
   assert.equal(pending.pending?.damage, 2)
-  assert.equal(pending.pieces[1].guard, true)
+  assert.equal(fixtureAt(pending.pieces, 1).guard, true)
   assert.equal(pending.autoGuardUsed, true)
   assert.deepEqual(legal(battle, pending).map(a => [a.label, a.damage]), [['Cover Protocol', 1], ['Decline', 2]])
   const covered = act(pending, 'react')
   assert.equal(covered.decision, 'B')
   assert.equal(covered.activation?.ap, 1)
-  assert.equal(covered.pieces[1].hp, 3)
-  assert.equal(covered.pieces[1].guard, undefined)
-  assert.equal(covered.players.A.cp, 4)
-  assert.equal(covered.players.A.reacted, true)
+  assert.equal(fixtureAt(covered.pieces, 1).hp, 3)
+  assert.equal(fixtureAt(covered.pieces, 1).guard, undefined)
+  assert.equal(fixtureAt(covered.players, 'A').cp, 4)
+  assert.equal(fixtureAt(covered.players, 'A').reacted, true)
   const declined = act(pending, 'decline')
-  assert.equal(declined.pieces[1].hp, 2)
-  assert.equal(declined.players.A.reacted, false)
-  assert.equal(declined.players.A.cp, 5)
+  assert.equal(fixtureAt(declined.pieces, 1).hp, 2)
+  assert.equal(fixtureAt(declined.players, 'A').reacted, false)
+  assert.equal(fixtureAt(declined.players, 'A').cp, 5)
 })
 
-test('cover, armor, manual Guard and splash cannot waste the automatic Guard', () => {
+void test('cover, armor, manual Guard and splash cannot waste the automatic Guard', () => {
   for (const use of ['manual', 'cover', 'armor', 'splash']) {
     const s = fight()
-    if (use === 'manual') s.pieces[1].guard = true
+    if (use === 'manual') fixtureAt(s.pieces, 1).guard = true
     if (use === 'cover') s.pieces = [unit('S01','B',8), unit('R01','A',9)]
     if (use === 'armor') s.pieces = [unit('S01','B',23), unit('R05','A',24)]
     if (use === 'splash') {
       s.pieces = [unit('S01','B',23), unit('R05','A',24), unit('R01','A',25)]
-      s.pieces[0].module = 'spread'
+      fixtureAt(s.pieces, 0).module = 'spread'
     }
-    const start = act(s, 'activate', s.pieces[0].cell)
-    const shot = order(battle, start, 'attack', s.pieces[1].cell)
+    const start = act(s, 'activate', fixtureAt(s.pieces, 0).cell)
+    const shot = order(battle, start, 'attack', fixtureAt(s.pieces, 1).cell)
     assert.equal(shot.damage, use === 'manual' ? 2 : 1)
     assert.equal(shot.autoGuard, undefined)
     const hit = send(battle, start, shot).state
     assert.equal(hit.autoGuardUsed, undefined)
-    if (use === 'splash') assert.equal(hit.pieces[2].hp, 3)
+    if (use === 'splash') assert.equal(fixtureAt(hit.pieces, 2).hp, 3)
     if (use === 'manual') {
       const next = act(act(hit, 'finish'), 'activate', 17)
       assert.equal(order(battle, next, 'attack', 24).autoGuard, true)
@@ -180,17 +181,17 @@ test('cover, armor, manual Guard and splash cannot waste the automatic Guard', (
   }
 })
 
-test('direct damage reduction leaves the spread hit intact and late wipes keep the same reserve window', () => {
+void test('direct damage reduction leaves the spread hit intact and late wipes keep the same reserve window', () => {
   const s = fight()
-  s.pieces[0].module = 'spread'
+  fixtureAt(s.pieces, 0).module = 'spread'
   s.pieces.push(unit('R02','A',25))
   const hit = act(act(s, 'activate', 23), 'attack', 24)
-  assert.equal(hit.pieces[1].hp, 2)
-  assert.equal(hit.pieces[3].hp, 2)
+  assert.equal(fixtureAt(hit.pieces, 1).hp, 2)
+  assert.equal(fixtureAt(hit.pieces, 3).hp, 2)
   assert.equal(hit.autoGuardUsed, true)
   const duel = fight()
   duel.pieces = [unit('R01','A',24), unit('S01','B',23)]
-  duel.pieces[1].hp = 2
+  fixtureAt(duel.pieces, 1).hp = 2
   const wipe = act(act(act(duel, 'pass'), 'activate'), 'attack')
   assert.equal(wipe.lateWipe, true)
   assert.equal(wipe.autoGuardUsed, undefined)
@@ -202,7 +203,7 @@ test('direct damage reduction leaves the spread hit intact and late wipes keep t
 })
 
 for (const base of [pack, windward]) {
-  test(base.map.id + ' reload and fork retain the pending hit without charging the Guard twice', () => {
+  void test(base.map.id + ' reload and fork retain the pending hit without charging the Guard twice', () => {
     const content = elimination(base)
     const relay = base === pack
     const game = new Match(content, setup(relay ? 1 : 7, Object.keys(base.decks), 'B'))

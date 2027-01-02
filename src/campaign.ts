@@ -1,3 +1,5 @@
+import {cardById} from './rules/cards'
+import {required} from './required'
 import { standardPack, setup } from './pack'
 import { Match, type Transcript } from './replay'
 import type { Pack, Terrain } from './types'
@@ -37,22 +39,23 @@ const prefix = 'command.duel.orbit.'
 const fresh = '000000000000'
 const entryKey = 'command.stargazer.orbit.v1.'
 type Status = '0'|'1'|'2'|'x'
-type Descriptor = { mission: Mission; ranks: string; previous: string }
-export const crew = [
+interface Descriptor { mission: Mission; ranks: string; previous: string }
+export const crew = ([
   ['K01','Echo','R01','Escort'], ['K02','Rook','R01','Escort'],
   ['K03','Kite','R02','Recon'], ['K04','Swift','R02','Recon'],
   ['K05','Fuse','R03','Breach'], ['K06','Bolt','R03','Breach'],
   ['K07','Patch','R04','Tech'], ['K08','Solder','R04','Tech'],
   ['K09','Bastion','R05','Shield'], ['K10','Vault','R05','Shield'],
   ['K11','Halo','R06','Support'], ['K12','Quill','R06','Support'],
-].map(([id,name,template,role])=>({id,name,template,role}))
+] satisfies [string,string,string,string][]).map(([id,name,template,role])=>({id,name,template,role}))
 const initial: Descriptor = { mission:'dock', ranks:fresh, previous:'root' }
 const keyOf = ({mission,ranks,previous}:Descriptor)=>prefix+mission+'.'+ranks+'.'+previous+'@1'
 function descriptor(key:string):Descriptor|undefined{
   if(typeof key!=='string'||!key.startsWith(prefix))return
   const match=/^command\.duel\.orbit\.(dock|splice|lift|tunnel)\.([012x]{12})\.(root|[0-9a-f]{16})@1$/.exec(key)
-  if(!match||match[0]!==key)return
+  if(match?.[0]!==key)return
   const mission=match[1] as Mission, ranks=match[2], previous=match[3]
+  if(!ranks||!previous)return
   if(mission==='dock'?(ranks!==fresh||previous!=='root'):previous==='root')return
   if(mission==='splice'&&ranks.includes('2'))return
   return {mission,ranks,previous}
@@ -73,14 +76,14 @@ export function campaignPack(rulesKey:string):Pack|undefined{
   const mission=missions[state.mission]
   const pack=structuredClone(standardPack)
   pack.rules={...pack.rules,id:rulesKey.slice(0,-2),version:'1',goal:mission.goal,rounds:mission.rounds}
-  pack.map={...pack.map,id:'orbit-'+state.mission,version:'1',tiles:Array.from(mission.rows.join(''),c=>tiles[c])}
+  pack.map={...pack.map,id:'orbit-'+state.mission,version:'1',tiles:Array.from(mission.rows.join(''),c=>required(tiles[c],'mission terrain'))}
 
   // The duel can treat physically different copies as different definitions.
   // Order IDs and the standard engine's recording ABI remain unchanged.
   const units:string[]=[]
   for(const c of roster(state.ranks)){
     if(c.status==='x')continue
-    const source=pack.cards[c.template]
+    const source=cardById(pack.cards,c.template)
     const hp=Number(c.status!=='0'), atk=Number(c.status==='2')
     const bonus=atk?'Elite · +1 HP and +1 ATK. ':hp?'Veteran · +1 HP. ':''
     pack.cards[c.id]={...source,id:c.id,name:c.name+' · '+c.role,hp:source.hp+hp,atk:source.atk+atk,
@@ -91,13 +94,14 @@ export function campaignPack(rulesKey:string):Pack|undefined{
   // and never reuse a lost squad member's ID.
   while(units.length<2){
     const id='V'+stage[state.mission]+(units.length+1)
-    pack.cards[id]={...pack.cards.R01,id,name:'Relief '+id,text:'Temporary escort. '+pack.cards.R01.text}
+    const relief=cardById(pack.cards,'R01')
+    pack.cards[id]={...relief,id,name:'Relief '+id,text:'Temporary escort. '+relief.text}
     units.push(id)
   }
   // The field manual enumerates card definitions. Retire anonymous unit
   // templates here as well, so its search only shows this mission's roster.
   for(const c of crew)delete pack.cards[c.template]
-  pack.decks.response=[...units,...pack.decks.response.filter(id=>standardPack.cards[id].type==='tactic')]
+  pack.decks['response']=[...units,...required(pack.decks['response'],'Response deck').filter(id=>cardById(standardPack.cards,id).type==='tactic')]
   return pack
 }
 
@@ -117,7 +121,7 @@ export interface Report {
 
 function missionState(tape:Transcript){
   const state=descriptor(tape.rules)
-  if(!state||tape.setup.seats[0].deck!=='response'||tape.setup.seats[1].deck!=='security'||
+  if(!state||tape.setup.seats[0]?.deck!=='response'||tape.setup.seats[1]?.deck!=='security'||
       tape.setup.first!==missions[state.mission].first)return
   return state
 }
@@ -128,6 +132,7 @@ export function report(game:Match):Report{
   const {mission,previous,ranks:rankBefore}=state
   const view=game.view('spectator')
   const {A,B}=view.players
+  if(!A||!B)throw Error('Missing campaign players')
   const team=view.pieces.filter(p=>p.owner==='A')
   const survivors=team.map(p=>p.card)
   const heldCenter=team.some(p=>p.cell===24)
@@ -136,11 +141,11 @@ export function report(game:Match):Report{
     survivors.includes(c.id)?String(Math.min(2,Number(c.status)+1)):c.status).join('')
   const outcome=game.result.winner==='A'?'Victory':game.result.winner==='B'?'Defeat':'Draw'
   const next=mission==='dock'?'splice':mission==='splice'?(heldCenter?'lift':'tunnel'):undefined
-  return {mission,previous,round:view.round,outcome,vp:[A.vp,B.vp],rankBefore,ranks,heldCenter,next,survivors,fallen}
+  return {mission,previous,round:view.round,outcome,vp:[A.vp,B.vp],rankBefore,ranks,heldCenter,...(next?{next}:{}),survivors,fallen}
 }
 
 function randomSeed(){
-  return crypto.getRandomValues(new Uint32Array(1))[0]
+  return required(crypto.getRandomValues(new Uint32Array(1))[0],'random seed')
 }
 
 export function beginMission(previous?:Match,seed=randomSeed()){
@@ -162,13 +167,13 @@ export function describeMission(game:Match){
 }
 
 type StorageView=Pick<Storage,'length'|'key'|'getItem'|'setItem'>
-type Saved={format:'command.orbit/1'; created:number; tape:Transcript}
-export type ArchiveEntry={id:string; created:number; game:Match; report:Report}
+interface Saved{format:'command.orbit/1'; created:number; tape:Transcript}
+export interface ArchiveEntry{id:string; created:number; game:Match; report:Report}
 const maxBytes=2_000_000
 
 function readEntry(key:string,raw:string):ArchiveEntry{
   if(raw.length>maxBytes)throw Error('Campaign record is too large.')
-  const data:Saved=JSON.parse(raw)
+  const data=JSON.parse(raw) as Saved
   const pack=campaignPack(data?.tape?.rules)
   if(!pack||data.format!=='command.orbit/1'||!Number.isSafeInteger(data.created)||data.created<0)
     throw Error('Unknown campaign record.')

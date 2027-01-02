@@ -1,3 +1,4 @@
+import { required } from '../src/required'
 import { pathToFileURL } from 'node:url'
 import { choose } from '../src/bot'
 import { apply, create, observe } from '../src/engine'
@@ -59,7 +60,7 @@ function game(config: ReturnType<typeof scenario>, seed: number, first: Side, sw
   let state = create(content, setup(seed, swap ? decks.reverse() : decks, first))
   if (bonus) {
     state = structuredClone(state)
-    state.players[other].cp += bonus
+    required(state.players[other], 'second player').cp += bonus
   }
   let guardedAt = 0
   let lostFirst = 0, lostSecond = 0
@@ -69,9 +70,9 @@ function game(config: ReturnType<typeof scenario>, seed: number, first: Side, sw
     const action = choose(content, observe(content, state, seat), 'standard', forecast)
     // The original experiment applied Guard *after* the bot picked a
     // target. Even a redundant Guard spent the allowance in that study.
-    if (hiddenGuard && seat === first && action.kind === 'attack' && action.damage! > 1 && guardedAt !== round) {
+    if (hiddenGuard && seat === first && action.kind === 'attack' && (action.damage ?? 0) > 1 && guardedAt !== round) {
       state = structuredClone(state)
-      state.pieces.find(p => p.id === action.target)!.guard = true
+      required(state.pieces.find(p => p.id === action.target), 'attack target').guard = true
       guardedAt = round
     }
     const next = apply(content, state, { revision, seat, action: action.id }).state
@@ -120,14 +121,16 @@ export function estimate(values: number[]) {
 
 function summarize(groups: Quartet[]) {
   const games = groups.flatMap(q => q.games)
-  const [alpha, beta] = Object.keys(packs[groups[0].board].decks)
+  const { board, arm } = required(groups[0], 'first quartet')
+  const [alpha, beta] = Object.keys(packs[board].decks)
+  if (alpha === undefined || beta === undefined) throw Error('Expected two decks')
   const winners = games.filter(g => g.winner !== null)
   const draws = games.length - winners.length
   const wonFirst = winners.filter(g => g.winner === g.first).length
   const wonA = winners.filter(g => g.winner === 'A').length
   const wonAlpha = winners.filter(g => g.winner === (g.swap ? 'B' : 'A')).length
   return {
-    arm: groups[0].arm, games: games.length, first: wonFirst, second: winners.length - wonFirst,
+    arm, games: games.length, first: wonFirst, second: winners.length - wonFirst,
     draws, drawPercent: round(100 * draws / games.length),
     seatWins: { A: wonA, B: winners.length - wonA },
     deckWins: { [alpha]: wonAlpha, [beta]: winners.length - wonAlpha },
@@ -141,7 +144,7 @@ function summarize(groups: Quartet[]) {
 }
 
 export function compare(pairs: [Quartet, Quartet][]) {
-  if (!pairs.length) throw Error('Expected at least one matched shuffle')
+  if (!pairs[0]) throw Error('Expected at least one matched shuffle')
   const [{ sample, board, arm: control }, { arm: trial }] = pairs[0]
   const seen = new Set<number>()
   for (const [a, b] of pairs) {

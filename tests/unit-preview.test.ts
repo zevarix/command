@@ -1,5 +1,6 @@
+import { fixtureAt } from './fixtures'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import {recording} from './recordings'
 import { test } from 'node:test'
 import { pack, setup } from '../src/pack'
 import { Match } from '../src/replay'
@@ -29,7 +30,7 @@ function twoUnits() {
   return game
 }
 
-test('switching or abandoning a unit preview is free, immutable and seat scoped', () => {
+void test('switching or abandoning a unit preview is free, immutable and seat scoped', () => {
   const game = twoUnits()
   const before = game.snapshot()
   const view = game.view()
@@ -41,8 +42,9 @@ test('switching or abandoning a unit preview is free, immutable and seat scoped'
   assert.equal(preview.activation?.piece, left.piece)
   assert.equal(preview.activation?.ap, 2)
   assert.deepEqual(preview.hand, view.hand)
-  assert.ok(!('hand' in preview.players.A) && !('pile' in preview.players.B))
-  assert.throws(() => { preview.pieces[0].hp = 0 })
+  assert.ok(!('hand' in fixtureAt(preview.players, 'A')) && !('pile' in fixtureAt(preview.players, 'B')))
+  const piece=fixtureAt(preview.pieces, 0)
+ assert.throws(() => { piece.hp = 0 })
   assert.throws(() => option(preview, 'move').path!.push(0))
   assert.equal(game.previewUnit(right).activation?.piece, right.piece)
   assert.deepEqual(game.previewUnit(left), preview)
@@ -53,7 +55,7 @@ test('switching or abandoning a unit preview is free, immutable and seat scoped'
   assert.equal(game.decision, 'A')
 })
 
-test('first move, guard or ability produces the exact two original replay decisions', () => {
+void test('first move, guard or ability produces the exact two original replay decisions', () => {
   for (const kind of ['move', 'guard', 'ability'] as const) {
     const game = new Match(pack, setup(41, undefined, 'B'))
     play(game, 'pass')
@@ -69,7 +71,7 @@ test('first move, guard or ability produces the exact two original replay decisi
     const second = play(original, kind, order.cell)
     const recorded = game.playUnit(structuredClone(start), structuredClone(order))
     assert.deepEqual(recorded, [first, second])
-    recorded[0].events.length = 0
+    fixtureAt(recorded, 0).events.length = 0
     assert.deepEqual(game.exportPrivate(), original.exportPrivate())
     assert.deepEqual(game.at(game.length - 1), preview)
     assert.deepEqual(game.view(), original.view())
@@ -83,8 +85,8 @@ test('first move, guard or ability produces the exact two original replay decisi
   }
 })
 
-test('a first shot keeps the archived attack and defender reaction boundary intact', () => {
-  const source = Match.load(pack, JSON.parse(readFileSync('tests/fixtures/relay-07.json', 'utf8')))
+void test('a first shot keeps the archived attack and defender reaction boundary intact', () => {
+  const source = Match.load(pack, recording('relay-07'))
   const game = source.fork(13)
   const start = option(game.view(), 'activate', 38)
   const preview = game.previewUnit(start)
@@ -101,7 +103,7 @@ test('a first shot keeps the archived attack and defender reaction boundary inta
   assert.deepEqual(game.view(), source.at(16))
 })
 
-test('malformed, stale, mismatched and finish orders cannot commit even an activation', () => {
+void test('malformed, stale, mismatched and finish orders cannot commit even an activation', () => {
   const game = twoUnits()
   const before = game.snapshot()
   const view = game.view()
@@ -131,7 +133,7 @@ test('malformed, stale, mismatched and finish orders cannot commit even an activ
   assert.deepEqual(game.snapshot(), after)
 })
 
-test('one remaining recording slot cannot accept half of an order', () => {
+void test('one remaining recording slot cannot accept half of an order', () => {
   const extended = { ...pack, rules: { ...pack.rules, rounds: 1100 } }
   const game = new Match(extended, setup(41))
   play(game, 'pass')

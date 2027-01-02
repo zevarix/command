@@ -1,3 +1,4 @@
+import { jsonRoundTrip } from './fixtures'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Autosave,capture,cloudbreak,matchPack,openRecording,portableRecording,saveKey} from '../src/autosave'
@@ -14,7 +15,6 @@ import {skirmishMission,skirmishPack,turnNames,victoryBase,victoryOptions,type T
 const variants = ['reinforce','full'] as const
 const modes = {A:'human',B:'standard'} as const
 const elimination = {mode:'elimination',goal:30,rounds:20} as const
-const json = <T>(data:T):T => JSON.parse(JSON.stringify(data))
 function play(game:Match,kind:Kind) {
   const v=game.view()
   const choice=v.legal.find(a=>a.kind===kind)
@@ -30,7 +30,7 @@ function store() {
   }
 }
 
-test('classic rule keys stay unchanged and rematching never accumulates turn suffixes',()=>{
+void test('classic rule keys stay unchanged and rematching never accumulates turn suffixes',()=>{
   assert.deepEqual(turnNames,{classic:'Alternating',reinforce:'Reinforce & Order',full:'Full Command'})
   for(const base of [pack,cloudbreak,directionalPack(pack),directionalPack(cloudbreak)]){
     const defaults=victoryOptions(base)
@@ -53,7 +53,7 @@ test('classic rule keys stay unchanged and rematching never accumulates turn suf
   }
 })
 
-test('both packs, turn options, armor settings and win conditions resume a branch at the exact order',()=>{
+void test('both packs, turn options, armor settings and win conditions resume a branch at the exact order',()=>{
   for(const base of [pack,cloudbreak,directionalPack(pack),directionalPack(cloudbreak)]){
     for(const turns of variants)for(const mode of ['vp','elimination'] as const){
       const content=skirmishPack(base,{mode,goal:8,rounds:3},turns)
@@ -68,7 +68,7 @@ test('both packs, turn options, armor settings and win conditions resume a branc
       const at=original.length
       while(!original.result)play(original,'pass')
       const tape=original.exportPrivate()
-      assert.deepEqual(openRecording(json(portableRecording(tape))).exportPrivate(),tape)
+      assert.deepEqual(openRecording(jsonRoundTrip(portableRecording(tape))).exportPrivate(),tape)
       const game=original.fork(at)
       const view=game.view()
       assert.equal(view.followUp,turns==='reinforce'?true:undefined)
@@ -89,7 +89,7 @@ test('both packs, turn options, armor settings and win conditions resume a branc
       if(slot.game.view().legal.some(a=>a.kind==='face'))play(slot.game,'face')
       while(!slot.game.result)play(slot.game,'pass')
       assert.notEqual(slot.game.id,original.id)
-      const branch=openRecording(json(portableRecording(slot.game.exportPrivate())))
+      const branch=openRecording(jsonRoundTrip(portableRecording(slot.game.exportPrivate())))
       assert.equal(branch.branch?.recording,original.id)
       assert.deepEqual(branch.snapshot(),slot.game.snapshot())
       const replay=openSlot(parseEntry(JSON.stringify(makeSlot('Replay',slot,at))))
@@ -101,13 +101,13 @@ test('both packs, turn options, armor settings and win conditions resume a branc
   }
 })
 
-test('an armored finale retains its roster and parent even at the longest rule key',()=>{
+void test('an armored finale retains its roster and parent even at the longest rule key',()=>{
   const mission=campaignPack('command.duel.orbit.tunnel.210x00000000.0123456789abcdef@1')!
   for(const turns of variants){
     const content=skirmishPack(directionalPack(mission),elimination,turns)
     const game=new Match(content,setup(5))
     while(!game.result)play(game,'pass')
-    const reopened=openRecording(json(game.exportPrivate()))
+    const reopened=openRecording(jsonRoundTrip(game.exportPrivate()))
     assert.equal(reopened.id,game.id)
     assert.equal(skirmishMission(reopened.contentPack()),'Service Tunnel')
     assert.deepEqual(victoryBase(reopened.contentPack()),mission)
@@ -126,7 +126,7 @@ test('an armored finale retains its roster and parent even at the longest rule k
   }
 })
 
-test('restoration rejects malformed turn identifiers, forged pack fingerprints and workshop variants',()=>{
+void test('restoration rejects malformed turn identifiers, forged pack fingerprints and workshop variants',()=>{
   for(const value of ['both','constructor','',false,0,null]){
     assert.throws(()=>skirmishPack(pack,elimination,value as TurnMode))
   }
