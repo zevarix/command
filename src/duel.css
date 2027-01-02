@@ -1,124 +1,466 @@
-#panel .intro{margin:2px 0 16px}
-.drills{display:grid;gap:10px}
-.drills button{padding:0;overflow:hidden;display:grid;grid-template-columns:26% 1fr 28px;gap:16px;text-align:left;background:linear-gradient(110deg,#183649,#091827);min-height:96px}
-.drills button:hover,.drills button:focus-visible{border-color:var(--cyan);background:#143345}
-.drills img{width:100%;height:100%;object-fit:cover;min-height:102px}
-.drills span{padding-block:10px;color:#bcd0de;font-weight:500;line-height:1.24}
-.drills b{display:block;font:600 23px var(--title);margin:2px 0}
-.drills small,.brief small,.drills svg,.training-foot button:first-child,.practice-link,.shortcuts button{color:var(--cyan)}
-.drills button:first-child small{color:var(--gold)}
-.training-foot{display:flex;gap:8px;justify-content:space-between;margin-top:16px}
-.training-foot button{padding-inline:10px}
-.practice-link{margin-bottom:10px}
-#panel .shortcuts{justify-content:start}
-.shortcuts button{padding:6px 11px;font-size:14px}
-.shortcuts b{margin-right:auto}
-.brief{margin-top:18px;border-radius:9px;overflow:hidden;background:#091828c9;border:1px solid #345168}
-.brief img{display:block;width:100%;aspect-ratio:1.7;object-fit:cover;margin-bottom:12px}
-.brief small,.brief h2,.brief p{display:block;margin:6px 14px}
-.brief p{font-size:15px;margin-bottom:16px}
-#game[data-lesson] #ticker{gap:9px;pointer-events:auto;padding:4px 6px;border:1px solid var(--line);border-radius:7px}
-#game[data-lesson] #ticker small{color:var(--gold);padding-left:7px}
-#game[data-lesson] #ticker b{font-size:14px}
-#game[data-lesson] #ticker button{padding:6px 10px}
-#game[data-lesson] #power small{color:var(--cyan)}
-#game[data-lesson] #power h2{margin-top:5px;font-size:clamp(21px,2.2vw,32px)}
-.instruction{border-left:2px solid var(--cyan);padding:2px 18px;width:min(590px,94%)}
-.instruction p{color:var(--ink);margin:3px 0;font-size:clamp(16px,1.34vw,20px);line-height:1.28}
-.instruction small{color:var(--gold)}
-.instruction>b{font-size:14px;color:var(--cyan)}
-.instruction button{margin:5px 7px 0 0;color:var(--cyan);font-size:14px;padding:7px 10px}
-#game[data-lesson] #orders>div{display:grid;margin:0;justify-content:stretch}
-#game[data-lesson] #orders button{display:flex;flex-wrap:wrap;gap:2px 6px;line-height:1.05;padding:7px;letter-spacing:.015em;min-width:0}
-#game[data-lesson] #orders button span{width:100%;text-transform:none;letter-spacing:0;font:500 14px Barlow,sans-serif}
-#game[data-lesson] .objective h2{font-size:24px}
-@media(max-width:980px){
- #game[data-lesson] #ticker small{display:none}
- .brief small{font-size:9px}
- .brief p{font-size:14px}
- .instruction{padding-inline:12px}
+#panel .intro {
+  margin: 2px 0 16px;
 }
-@media(max-width:540px){
- #panel:has(.drills){padding:13px}
- .drills{gap:7px}
- .drills button{grid-template-columns:24% 1fr 19px;gap:9px}
- .drills b{font-size:20px}
- .drills small{font-size:10px}
- .drills span{font-size:14px}
- .drills svg{width:15px}
- .training-foot button{font-size:13px;padding-inline:6px}
- .shortcuts button{font-size:13px;padding:6px}
+.drills {
+  display: grid;
+  gap: 10px;
 }
-@media(max-width:760px),(max-height:610px){
- #game[data-lesson] #power{display:none}
- #game[data-lesson] #orders{grid-column:1/-1;width:100%;max-width:none}
- #game[data-lesson] #orders>div{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
- #game[data-lesson] #orders button{padding:5px;font-size:15px;min-height:45px}
- #game[data-lesson] #ticker{justify-content:center;gap:6px;width:max-content}
- #game[data-lesson] #ticker button{font-size:13px;padding:5px 9px;min-height:34px}
- #game[data-lesson] #console #hand{padding:3px}
- .instruction{padding:0 0 0 10px;width:100%}
- .instruction p{font-size:15px;margin-block:3px}
- .instruction button{font-size:13px;margin:2px 4px 0 0;padding:6px 8px}
- .instruction small{font-size:10px}
+.drills button {
+  padding: 0;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 26% 1fr 28px;
+  gap: 16px;
+  text-align: left;
+  background: linear-gradient(110deg, #183649, #091827);
+  min-height: 96px;
 }
-@media(max-height:610px) and (orientation:landscape){
- #game[data-lesson] #console #hand{display:block;width:31%;min-height:0;overflow:auto}
- #game[data-lesson] #ticker{max-width:52%;left:27%;bottom:9px}
- #game[data-lesson] #ticker b{display:none}
- #game[data-lesson] #console #orders{margin-left:auto;width:46%;max-width:46%}
- #game[data-lesson] #orders button,#game[data-lesson] #orders button span{font-size:12px;padding-inline:2px}
- .instruction p,.instruction>b{font-size:13px}
+.drills button:hover,
+.drills button:focus-visible {
+  border-color: var(--cyan);
+  background: #143345;
 }
-@media(max-width:359px){
- #game[data-lesson] #ticker b{font-size:12px}
- .instruction p{font-size:14px}
+.drills img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 102px;
 }
-#panel:has(#shelf){width:min(630px,96vw)}
-#shelf p{margin:8px 0 13px;line-height:1.35}
-#shelf p:last-child{font-size:14px}
-#newslot,.shelf-tools,.slot div{display:flex;align-items:center;gap:7px}
-#shelf input{min-width:0;max-width:100%;flex:1;padding:10px}
-#shelf button,.shelf-tools label{padding:9px 13px;font-size:14px}
-#newslot button{font-size:16px;letter-spacing:.03em}
-.shelf-tools{justify-content:space-between;margin-top:10px}
-.shelf-tools label{position:relative;border:1px solid #30485c;cursor:pointer;border-radius:5px;font-weight:700}
-.shelf-tools input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
-.shelf-tools label:focus-within{outline:2px solid var(--gold)}
-#shelf-info{color:var(--gold);font-weight:700}
-.slot{padding:12px 14px;border-radius:7px;background:#0b1c2e;border:1px solid var(--line);margin-bottom:9px;overflow-wrap:anywhere}
-.slot b{display:block;margin:4px 0;font:600 21px var(--title)}
-.slot small{color:var(--cyan)}
-#shelf .slot p{font:500 11px var(--mono);margin:6px 0 11px}
-.slot div{flex-wrap:wrap}
-.slot form input{width:100%;margin:7px 0}
-.slot [data-entry=restore]{color:var(--cyan);border-color:#498296}
-.slot [data-entry=remove]{margin-left:auto;color:#efbc99}
-@media(max-width:500px){
- #panel:has(#shelf){padding:13px}
- .slot{padding:10px}
- #shelf button,.shelf-tools label{padding:9px 7px;font-size:13px}
- #shelf button svg{display:none}
- #shelf input{padding:9px 6px}
- .slot div{gap:5px}
+.drills span {
+  padding-block: 10px;
+  color: #bcd0de;
+  font-weight: 500;
+  line-height: 1.24;
+}
+.drills b {
+  display: block;
+  font: 600 23px var(--title);
+  margin: 2px 0;
+}
+.drills small,
+.brief small,
+.drills svg,
+.training-foot button:first-child,
+.practice-link,
+.shortcuts button {
+  color: var(--cyan);
+}
+.drills button:first-child small {
+  color: var(--gold);
+}
+.training-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.training-foot button {
+  padding-inline: 10px;
+}
+.practice-link {
+  margin-bottom: 10px;
+}
+#panel .shortcuts {
+  justify-content: start;
+}
+.shortcuts button {
+  padding: 6px 11px;
+  font-size: 14px;
+}
+.shortcuts b {
+  margin-right: auto;
+}
+.brief {
+  margin-top: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #091828c9;
+  border: 1px solid #345168;
+}
+.brief img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.7;
+  object-fit: cover;
+  margin-bottom: 12px;
+}
+.brief small,
+.brief h2,
+.brief p {
+  display: block;
+  margin: 6px 14px;
+}
+.brief p {
+  font-size: 15px;
+  margin-bottom: 16px;
+}
+#game[data-lesson] #ticker {
+  gap: 9px;
+  pointer-events: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#game[data-lesson] #ticker small {
+  color: var(--gold);
+  padding-left: 7px;
+}
+#game[data-lesson] #ticker b {
+  font-size: 14px;
+}
+#game[data-lesson] #ticker button {
+  padding: 6px 10px;
+}
+#game[data-lesson] #power small {
+  color: var(--cyan);
+}
+#game[data-lesson] #power h2 {
+  margin-top: 5px;
+  font-size: clamp(21px, 2.2vw, 32px);
+}
+.instruction {
+  border-left: 2px solid var(--cyan);
+  padding: 2px 18px;
+  width: min(590px, 94%);
+}
+.instruction p {
+  color: var(--ink);
+  margin: 3px 0;
+  font-size: clamp(16px, 1.34vw, 20px);
+  line-height: 1.28;
+}
+.instruction small {
+  color: var(--gold);
+}
+.instruction > b {
+  font-size: 14px;
+  color: var(--cyan);
+}
+.instruction button {
+  margin: 5px 7px 0 0;
+  color: var(--cyan);
+  font-size: 14px;
+  padding: 7px 10px;
+}
+#game[data-lesson] #orders > div {
+  display: grid;
+  margin: 0;
+  justify-content: stretch;
+}
+#game[data-lesson] #orders button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  line-height: 1.05;
+  padding: 7px;
+  letter-spacing: 0.015em;
+  min-width: 0;
+}
+#game[data-lesson] #orders button span {
+  width: 100%;
+  text-transform: none;
+  letter-spacing: 0;
+  font:
+    500 14px Barlow,
+    sans-serif;
+}
+#game[data-lesson] .objective h2 {
+  font-size: 24px;
+}
+@media (max-width: 980px) {
+  #game[data-lesson] #ticker small {
+    display: none;
+  }
+  .brief small {
+    font-size: 9px;
+  }
+  .brief p {
+    font-size: 14px;
+  }
+  .instruction {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 540px) {
+  #panel:has(.drills) {
+    padding: 13px;
+  }
+  .drills {
+    gap: 7px;
+  }
+  .drills button {
+    grid-template-columns: 24% 1fr 19px;
+    gap: 9px;
+  }
+  .drills b {
+    font-size: 20px;
+  }
+  .drills small {
+    font-size: 10px;
+  }
+  .drills span {
+    font-size: 14px;
+  }
+  .drills svg {
+    width: 15px;
+  }
+  .training-foot button {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+  .shortcuts button {
+    font-size: 13px;
+    padding: 6px;
+  }
+}
+@media (max-width: 760px), (max-height: 610px) {
+  #game[data-lesson] #power {
+    display: none;
+  }
+  #game[data-lesson] #orders {
+    grid-column: 1/-1;
+    width: 100%;
+    max-width: none;
+  }
+  #game[data-lesson] #orders > div {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  #game[data-lesson] #orders button {
+    padding: 5px;
+    font-size: 15px;
+    min-height: 45px;
+  }
+  #game[data-lesson] #ticker {
+    justify-content: center;
+    gap: 6px;
+    width: max-content;
+  }
+  #game[data-lesson] #ticker button {
+    font-size: 13px;
+    padding: 5px 9px;
+    min-height: 34px;
+  }
+  #game[data-lesson] #console #hand {
+    padding: 3px;
+  }
+  .instruction {
+    padding: 0 0 0 10px;
+    width: 100%;
+  }
+  .instruction p {
+    font-size: 15px;
+    margin-block: 3px;
+  }
+  .instruction button {
+    font-size: 13px;
+    margin: 2px 4px 0 0;
+    padding: 6px 8px;
+  }
+  .instruction small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 610px) and (orientation: landscape) {
+  #game[data-lesson] #console #hand {
+    display: block;
+    width: 31%;
+    min-height: 0;
+    overflow: auto;
+  }
+  #game[data-lesson] #ticker {
+    max-width: 52%;
+    left: 27%;
+    bottom: 9px;
+  }
+  #game[data-lesson] #ticker b {
+    display: none;
+  }
+  #game[data-lesson] #console #orders {
+    margin-left: auto;
+    width: 46%;
+    max-width: 46%;
+  }
+  #game[data-lesson] #orders button,
+  #game[data-lesson] #orders button span {
+    font-size: 12px;
+    padding-inline: 2px;
+  }
+  .instruction p,
+  .instruction > b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  #game[data-lesson] #ticker b {
+    font-size: 12px;
+  }
+  .instruction p {
+    font-size: 14px;
+  }
+}
+#panel:has(#shelf) {
+  width: min(630px, 96vw);
+}
+#shelf p {
+  margin: 8px 0 13px;
+  line-height: 1.35;
+}
+#shelf p:last-child {
+  font-size: 14px;
+}
+#newslot,
+.shelf-tools,
+.slot div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#shelf input {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+  padding: 10px;
+}
+#shelf button,
+.shelf-tools label {
+  padding: 9px 13px;
+  font-size: 14px;
+}
+#newslot button {
+  font-size: 16px;
+  letter-spacing: 0.03em;
+}
+.shelf-tools {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.shelf-tools label {
+  position: relative;
+  border: 1px solid #30485c;
+  cursor: pointer;
+  border-radius: 5px;
+  font-weight: 700;
+}
+.shelf-tools input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.shelf-tools label:focus-within {
+  outline: 2px solid var(--gold);
+}
+#shelf-info {
+  color: var(--gold);
+  font-weight: 700;
+}
+.slot {
+  padding: 12px 14px;
+  border-radius: 7px;
+  background: #0b1c2e;
+  border: 1px solid var(--line);
+  margin-bottom: 9px;
+  overflow-wrap: anywhere;
+}
+.slot b {
+  display: block;
+  margin: 4px 0;
+  font: 600 21px var(--title);
+}
+.slot small {
+  color: var(--cyan);
+}
+#shelf .slot p {
+  font: 500 11px var(--mono);
+  margin: 6px 0 11px;
+}
+.slot div {
+  flex-wrap: wrap;
+}
+.slot form input {
+  width: 100%;
+  margin: 7px 0;
+}
+.slot [data-entry='restore'] {
+  color: var(--cyan);
+  border-color: #498296;
+}
+.slot [data-entry='remove'] {
+  margin-left: auto;
+  color: #efbc99;
+}
+@media (max-width: 500px) {
+  #panel:has(#shelf) {
+    padding: 13px;
+  }
+  .slot {
+    padding: 10px;
+  }
+  #shelf button,
+  .shelf-tools label {
+    padding: 9px 7px;
+    font-size: 13px;
+  }
+  #shelf button svg {
+    display: none;
+  }
+  #shelf input {
+    padding: 9px 6px;
+  }
+  .slot div {
+    gap: 5px;
+  }
 }
 
 /* Keep all four choices and the replay shortcut visible on a laptop. */
-@media(min-width:541px) and (max-height:810px){
- #panel:has(.drills){padding:14px 18px}
- #panel:has(.drills) header{margin-bottom:8px;padding-bottom:7px}
- #panel .intro{margin-bottom:9px}
- .drills{gap:7px}
- .drills button{min-height:84px}
- .drills img{min-height:82px;max-height:100px}
- .drills span{padding-block:7px}
- .training-foot{margin-top:9px}
- #panel:has(.mixer) .shortcuts{margin-bottom:5px}
+@media (min-width: 541px) and (max-height: 810px) {
+  #panel:has(.drills) {
+    padding: 14px 18px;
+  }
+  #panel:has(.drills) header {
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+  }
+  #panel .intro {
+    margin-bottom: 9px;
+  }
+  .drills {
+    gap: 7px;
+  }
+  .drills button {
+    min-height: 84px;
+  }
+  .drills img {
+    min-height: 82px;
+    max-height: 100px;
+  }
+  .drills span {
+    padding-block: 7px;
+  }
+  .training-foot {
+    margin-top: 9px;
+  }
+  #panel:has(.mixer) .shortcuts {
+    margin-bottom: 5px;
+  }
 }
-.save-status.warning{overflow-wrap:anywhere}
-@media(max-width:359px){
- #panel .shortcuts b{display:none}
- #panel .shortcuts button{flex:auto}
- .slot>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .slot [data-entry=remove]{margin-left:0}
+.save-status.warning {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 359px) {
+  #panel .shortcuts b {
+    display: none;
+  }
+  #panel .shortcuts button {
+    flex: auto;
+  }
+  .slot > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .slot [data-entry='remove'] {
+    margin-left: 0;
+  }
 }

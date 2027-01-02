@@ -5,18 +5,11 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
-    "types": [
-      "vite/client",
-      "node"
-    ],
+    "types": ["vite/client", "node"],
     "skipLibCheck": false,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
-    "lib": [
-      "ES2023",
-      "DOM",
-      "DOM.Iterable"
-    ],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -30,12 +23,5 @@
     "allowUnusedLabels": false,
     "isolatedModules": true
   },
-  "include": [
-    "src",
-    "tests",
-    "scripts",
-    "playwright.config.ts",
-    "e2e",
-    "vite.config.ts"
-  ]
+  "include": ["src", "tests", "scripts", "playwright.config.ts", "e2e", "vite.config.ts"]
 }

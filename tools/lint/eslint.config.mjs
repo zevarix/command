@@ -1,4 +1,4 @@
-import {resolve} from 'node:path';
+import { resolve } from 'node:path';
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
@@ -14,7 +14,7 @@ export default defineConfig(
   },
   {
     files: ['e2e/**/*.cjs'],
-    languageOptions: {globals: globals.browser},
+    languageOptions: { globals: globals.browser },
   },
   {
     files: ['**/*.{ts,mts,cts,tsx}'],
