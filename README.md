@@ -117,9 +117,33 @@ Use Node.js 22.24.0 and npm. From the project root run
 
 ```sh
 npm ci
+npm run typecheck
+npm run lint
+npm run format:check
 npm test
 npm run build
 ```
+
+The app, scripts and tests use TypeScript 7 with strict indexed access, exact optional
+properties, unused declaration and control flow checks. The build also runs the type checker.
+ESLint checks JavaScript and applies the recommended and stylistic type-aware rules to
+TypeScript with zero warnings allowed.
+
+One `npm ci` installs both compiler versions using
+[Microsoft’s package aliases](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/).
+The `@typescript/native` alias provides TypeScript 7’s `tsc` for builds.
+The `typescript` alias provides the TypeScript 6 API for ESLint and the separate `tsc6` command.
+Check them with `npx tsc --version` and `npx tsc6 --version`.
+
+ESLint uses the default project service in CI. To try the
+[experimental native backend](https://typescript-eslint.io/blog/native-typescript-backends/)
+locally, change `projectService: true` to `projectService: { EXPERIMENTAL_backend: 'tsgo' }`
+in `eslint.config.mjs` and run `npm run lint`. Keep both aliases installed.
+
+Run `npm run lint:fix` for safe automatic fixes and `npm run format` for Prettier.
+Review the diff before committing. Pack data, reference recordings, generated results and
+lockfiles keep their own formats. Even whitespace changes to the ranked source files require
+[build qualification](docs/competition.md) against the replay fixtures and full suite.
 
 Open `dist/Command.html` for a portable copy, or run `npm run dev` for local development. The output under `dist/` is generated. The build also stages a smaller static website in `artifacts/pages-site/`. After the checks on `main` pass, GitHub Actions publishes that directory to Pages. Pull requests test the same project path without deploying.
 

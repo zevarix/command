@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs && npm run build:rooms && node scripts/pilot.mjs",
+    "build": "npm run typecheck && node scripts/notices.mjs && vite build && node scripts/portable.mjs && node scripts/pages.mjs && npm run build:rooms && node scripts/pilot.mjs",
     "test": "tsx --test tests/*.test.ts",
     "study:balance": "tsx scripts/balance-study.ts",
     "bench": "tsx scripts/benchmark.ts",
@@ -16,7 +16,12 @@
     "controllers": "tsx scripts/controllers.ts",
     "competition": "tsx src/competition/demo.ts",
     "capacity": "tsx scripts/capacity.ts",
-    "pack:rooms": "node scripts/room-download.mjs"
+    "pack:rooms": "node scripts/room-download.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix --max-warnings 0",
+    "format": "prettier --write \"**/*.{js,mjs,cjs,ts,mts,cts,tsx,css,html,json,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{js,mjs,cjs,ts,mts,cts,tsx,css,html,json,yml,yaml}\""
   },
   "dependencies": {
     "@fontsource/barlow": "6.0.2",
@@ -25,12 +30,19 @@
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
+    "@typescript/native": "npm:typescript@7.1.2",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
     "tsx": "4.23.18",
-    "typescript": "7.1.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.79.0",
     "vite": "8.4.6"
   }
 }

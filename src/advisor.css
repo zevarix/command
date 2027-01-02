@@ -1,41 +1,167 @@
-#power #advisor{display:flex;align-items:center;gap:6px;color:var(--cyan);width:min(100%,214px);min-height:34px;margin:3px 0 8px;padding:4px 8px;border-color:#32536b;background:#11283d;font:600 17px/1 var(--title)}
-#power #advisor[data-alert=true]{background:linear-gradient(110deg,#362a19,#1a2331);border-color:#916933;color:var(--gold)}
-#power #advisor:hover{border-color:currentColor}
-#advisor svg{width:16px;height:16px}
-#advisor svg:last-child{margin-left:auto}
-#panel:has(.advisor-report){width:min(500px,94vw)}
-.advisor-report>small{color:var(--cyan)}
-.advisor-budget{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0;padding:10px 0;background:#06162680;border-block:1px solid var(--line)}
-.advisor-budget div{display:flex;flex-direction:column;gap:4px;justify-content:space-between;text-align:center}
-.advisor-budget div+div{border-left:1px solid var(--line)}
-.advisor-budget small{font-size:10px;letter-spacing:.02em}
-.advisor-budget b{font:600 24px var(--title)}
-.advisor-budget div:last-child b{color:var(--gold)}
-.advisor-report h3{display:flex;align-items:center;gap:7px;margin:12px 0 4px;font:600 20px/1.1 var(--title)}
-.advisor-report h3 svg{color:var(--cyan)}
-#panel .advisor-report p{margin:6px 0}
-.advisor-report label{display:flex;align-items:center;gap:8px;color:var(--muted);cursor:pointer;font-size:14px;min-height:44px;margin:8px 0}
-#advisor-alerts{width:18px;height:18px;margin:0;cursor:pointer}
-.advisor-report footer{display:flex;gap:8px;flex-wrap:wrap}
-.advisor-report footer button{flex:1 0 auto;padding:9px;min-height:44px;letter-spacing:0}
-@media(max-width:760px),(max-height:610px){
- #power:has(#advisor)>small:first-child,#power #advisor svg{display:none}
- #power:has(#advisor)>div{height:25px}
- #power:has(#advisor) strong{font-size:22px}
- #power:has(#advisor) strong:after{content:" CP";font:500 10px var(--mono);color:var(--cyan)}
- #power:has(#advisor) .battery{max-width:46px}
- #power #advisor{width:88px;min-height:30px;font-size:14px;margin:0;padding:4px}
+#power #advisor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cyan);
+  width: min(100%, 214px);
+  min-height: 34px;
+  margin: 3px 0 8px;
+  padding: 4px 8px;
+  border-color: #32536b;
+  background: #11283d;
+  font: 600 17px/1 var(--title);
 }
-@media(max-height:610px) and (max-width:650px) and (orientation:landscape){
- #power #advisor{width:74px;font-size:13px}
- #power:has(#advisor) .battery{max-width:32px}
+#power #advisor[data-alert='true'] {
+  background: linear-gradient(110deg, #362a19, #1a2331);
+  border-color: #916933;
+  color: var(--gold);
 }
-@media(max-width:389px) and (orientation:portrait){
- #game:has([data-defense=brace]) #power:has(#advisor){display:block;min-width:0;width:68px}
- #game:has([data-defense=brace]) #power .battery{display:none}
- #game:has([data-defense=brace]) #power #advisor{width:66px;min-height:31px;padding:2px;font-size:12px}
- #game:has(#advisor) #orders:has([data-defense=brace]){grid-column:2/-1}
- #game:has(#advisor) #orders:has([data-defense=brace])>div{gap:3px;justify-content:flex-end}
- #game:has(#advisor) #orders:has([data-defense=brace]) button{padding-inline:3px}
- #game:has(#advisor) .defense-effect{font-size:11px}
+#power #advisor:hover {
+  border-color: currentColor;
+}
+#advisor svg {
+  width: 16px;
+  height: 16px;
+}
+#advisor svg:last-child {
+  margin-left: auto;
+}
+#panel:has(.advisor-report) {
+  width: min(500px, 94vw);
+}
+.advisor-report > small {
+  color: var(--cyan);
+}
+.advisor-budget {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 12px 0;
+  padding: 10px 0;
+  background: #06162680;
+  border-block: 1px solid var(--line);
+}
+.advisor-budget div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: space-between;
+  text-align: center;
+}
+.advisor-budget div + div {
+  border-left: 1px solid var(--line);
+}
+.advisor-budget small {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.advisor-budget b {
+  font: 600 24px var(--title);
+}
+.advisor-budget div:last-child b {
+  color: var(--gold);
+}
+.advisor-report h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 4px;
+  font: 600 20px/1.1 var(--title);
+}
+.advisor-report h3 svg {
+  color: var(--cyan);
+}
+#panel .advisor-report p {
+  margin: 6px 0;
+}
+.advisor-report label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  min-height: 44px;
+  margin: 8px 0;
+}
+#advisor-alerts {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+.advisor-report footer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.advisor-report footer button {
+  flex: 1 0 auto;
+  padding: 9px;
+  min-height: 44px;
+  letter-spacing: 0;
+}
+@media (max-width: 760px), (max-height: 610px) {
+  #power:has(#advisor) > small:first-child,
+  #power #advisor svg {
+    display: none;
+  }
+  #power:has(#advisor) > div {
+    height: 25px;
+  }
+  #power:has(#advisor) strong {
+    font-size: 22px;
+  }
+  #power:has(#advisor) strong:after {
+    content: ' CP';
+    font: 500 10px var(--mono);
+    color: var(--cyan);
+  }
+  #power:has(#advisor) .battery {
+    max-width: 46px;
+  }
+  #power #advisor {
+    width: 88px;
+    min-height: 30px;
+    font-size: 14px;
+    margin: 0;
+    padding: 4px;
+  }
+}
+@media (max-height: 610px) and (max-width: 650px) and (orientation: landscape) {
+  #power #advisor {
+    width: 74px;
+    font-size: 13px;
+  }
+  #power:has(#advisor) .battery {
+    max-width: 32px;
+  }
+}
+@media (max-width: 389px) and (orientation: portrait) {
+  #game:has([data-defense='brace']) #power:has(#advisor) {
+    display: block;
+    min-width: 0;
+    width: 68px;
+  }
+  #game:has([data-defense='brace']) #power .battery {
+    display: none;
+  }
+  #game:has([data-defense='brace']) #power #advisor {
+    width: 66px;
+    min-height: 31px;
+    padding: 2px;
+    font-size: 12px;
+  }
+  #game:has(#advisor) #orders:has([data-defense='brace']) {
+    grid-column: 2/-1;
+  }
+  #game:has(#advisor) #orders:has([data-defense='brace']) > div {
+    gap: 3px;
+    justify-content: flex-end;
+  }
+  #game:has(#advisor) #orders:has([data-defense='brace']) button {
+    padding-inline: 3px;
+  }
+  #game:has(#advisor) .defense-effect {
+    font-size: 11px;
+  }
 }

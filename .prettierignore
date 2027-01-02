@@ -1,0 +1,11 @@
+# Generated outputs and dependencies
+**/node_modules/
+**/package-lock.json
+dist/
+artifacts/
+test-results/
+playwright-report/
+# Published pack data, reference recordings and generated balance study
+src/stargazer/
+tests/fixtures/
+docs/opening-study.json
