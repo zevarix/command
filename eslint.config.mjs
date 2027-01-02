@@ -1,4 +1,3 @@
-import { resolve } from 'node:path';
 import js from '@eslint/js';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
@@ -10,7 +9,7 @@ export default defineConfig(
   {
     files: ['**/*.{js,mjs,cjs}'],
     extends: [js.configs.recommended],
-    languageOptions: { globals: { ...globals.node } },
+    languageOptions: { globals: globals.node },
   },
   {
     files: ['e2e/**/*.cjs'],
@@ -25,8 +24,8 @@ export default defineConfig(
     ],
     languageOptions: {
       parserOptions: {
-        project: ['./tsconfig.json'],
-        tsconfigRootDir: resolve(import.meta.dirname, '../..'),
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
       },
     },
   },
