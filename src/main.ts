@@ -32,12 +32,18 @@ import { showDebrief } from './debrief-view'
 import { openCampaign } from './campaign-view'
 import { recordMission, missionName } from './campaign'
 import { Match } from './replay'
-import { skirmishPack, skirmishMission, turnNames } from './victory'
+import { skirmishPack, skirmishMission, turnNames, type TurnMode } from './victory'
 import { secondSeat } from './trial-copy'
 import { pairTrial } from './trial-pair'
 import { bindVictory, readTrial, readTurns, readVictory, victorySettings, eliminationStatus, forces, showVictory } from './victory-settings'
 import { Autosave, cloudbreak, embedded, openRecording, portableRecording, saveKey, type Mode, type Modes } from './autosave'
 import { Mixer } from './audio'
+import { showJournal, showPlaytestHome, showScorecard, readHomeChoice } from './playtest-view'
+import {
+  PlaytestStore, handedOff, handoffLine, introductoryMatch, playtestPack,
+  type Outcome, type PlaySession,
+} from './playtest'
+import type { Difficulty } from './opponents'
 import { cuesFor } from './cues'
 import { choose } from './bot'
 import { table } from './table'
@@ -64,6 +70,17 @@ let timer:number|undefined
 const mixer=new Mixer(soundUI)
 let v:Observation, options:Action[]=[], ready:Action[]=[], preview:Observation|undefined, start:Action|undefined
 let practice:Practice|undefined, review:number|null=null
+const playtests=new PlaytestStore()
+type Waiting={
+ game:Match; modes:Modes; pack:Pack; original?:Match; replay:number|null; running:boolean; hidden:boolean
+ perspective:string; cardIndex:number|null; tile:number|null; selected:number|null; undoFloor:number; plan?:OrderPlan
+}
+let waiting:Waiting|undefined
+type LivePlay={
+ kind:'exercise'|'match'; mode:TurnMode; seriesId:string; human:'A'|'B'; opponent:Difficulty
+ attemptId:string|null; hold:boolean; reason:string; origin:number
+}
+let playtest:LivePlay|undefined, guideOverride:'new'|'skipped'|'completed'|undefined, playtestWarned=false
 const live=()=>!practice&&replay===null&&!game.result
 const canPlay=()=>live()&&!hidden&&modes[game.decision]==='human'
 const hotseat=()=>Object.values(modes).every(m=>m==='human')
@@ -145,7 +162,7 @@ function saveWarning(){
  }[autosave.problem]
 }
 function checkpoint(){
- if(practice)return
+ if(practice||playtest){if(playtest)persistPlaytest();return}
  const problem=autosave.problem
  autosave.write({game,modes,original})
  if(game.result&&missionName(pack)&&!autosave.problem){
@@ -163,6 +180,7 @@ function checkTab(){
 window.addEventListener('storage',e=>{if(!e.key||e.key===saveKey)checkTab()})
 // Back/forward navigation can restore a whole page without running resume().
 function shieldHand(){
+ if(playtest)return
  if(hotseat()){plan=undefined;undoFloor=game.length}
  if(!hotseat()||!live()||hidden)return
  hidden=true
@@ -174,7 +192,7 @@ window.addEventListener('pageshow',e=>{if(e.persisted){shieldHand();checkTab();s
 
 function schedule(){
  clearTimeout(timer)
- if(practice||hidden||panel.open||document.hidden)return
+ if(practice||hidden||panel.open||document.hidden||playtest?.hold)return
  if(replay!==null&&running){
   if(replay>=game.length){running=false;return}
   timer=window.setTimeout(()=>{
@@ -228,6 +246,7 @@ function undoLast(){
 // Publish an edited prefix only when storage still holds our source game.
 // With storage disabled, ordinary in-memory local play remains available.
 function saveReplacement(next:Match){
+ if(playtest){game=next; persistPlaytest(); return}
  if(autosave.problem!=='unavailable'){
   if(!autosave.check()||autosave.problem&&autosave.problem!=='write')throw Error(saveWarning())
   autosave.write({game:next,modes,original})
@@ -237,22 +256,37 @@ function saveReplacement(next:Match){
 }
 function commitPlan(){
  if(!plan||!canPlay())return
+ const before=playtest?{decision:game.decision,followUp:game.view().followUp,pending:game.view().pending}:undefined
  try{
   const {next,count,remaining}=plan.commit(game)
   const events=next.events(next.length,game.length)
   saveReplacement(next)
   plan=undefined
+  if(playtest&&before){
+   const after=game.view()
+   if(playtest.kind==='exercise'&&!playtest.attemptId&&handedOff(playtest.mode,before,after)){
+    playtest.hold=true
+    playtest.reason='The committed plan handed control over. Bulwark waits until next round.'
+    try{recordPlaytest('exercise')}catch(error){notify((error as Error).message)}
+   }else if(playtest.kind==='match'&&game.result&&!playtest.attemptId){
+    const winner=game.result.winner
+    try{recordPlaytest(!winner?'draw':winner===playtest.human?'win':'loss')}catch(error){notify((error as Error).message)}
+   }
+  }
   mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
   nextView()
   restoreBoard()
-  if(!hidden)notify(remaining?'Stopped at shot · Later orders discarded':count+' order'+(count===1?'':'s')+' committed')
+  if(playtest?.attemptId)openScorecard()
+  else if(playtest?.hold)openPlaytestMenu()
+  else if(!hidden)notify(remaining?'Stopped at shot · Later orders discarded':count+' order'+(count===1?'':'s')+' committed')
  }catch(error){
   const alert=panel.querySelector('[role=alert]')
   if(alert)alert.textContent=(error as Error).message
  }
 }
 function play(a:Action){
- if(!live())return
+ if(!live()||playtest?.hold)return
+ const before=playtest?{decision:game.decision,followUp:game.view().followUp,pending:game.view().pending}:undefined
  const implicit=!!(start&&preview?.legal.includes(a))
  if(plan){
   if(a.kind==='pass'){reviewPlan(plan);return}
@@ -265,10 +299,23 @@ function play(a:Action){
  }
  const events=implicit?game.playUnit(start!,a).flatMap(step=>step.events):
   game.play({seat:game.decision,revision:game.length,action:a.id}).events
+ if(playtest&&before){
+  const after=game.view()
+  if(playtest.kind==='exercise'&&!playtest.attemptId&&handedOff(playtest.mode,before,after)){
+   playtest.hold=true
+   noteHandoff(a,before)
+   try{recordPlaytest('exercise')}catch(error){notify((error as Error).message)}
+  }else if(playtest.kind==='match'&&game.result&&!playtest.attemptId){
+   const winner=game.result.winner
+   try{recordPlaytest(!winner?'draw':winner===playtest.human?'win':'loss')}catch(error){notify((error as Error).message)}
+  }
+ }
  mixer.cue(cuesFor(events,hotseat()?'spectator':perspective))
  checkpoint()
  tile=null;cardIndex=null;selected=null
  nextView();draw(implicit)
+ if(playtest?.attemptId&&(playtest.hold||game.result))openScorecard()
+ else if(playtest?.hold)openPlaytestMenu()
 }
 // Selection is local. Until an order is issued the recording, seat and resources stay untouched.
 function returnToUnit(){
@@ -342,6 +389,166 @@ function exitPractice(){
  mixer.stopEffects();close()
  if(hotseat()&&!game.result)hidden=true
  draw()
+}
+function playtestModes(human:'A'|'B', opponent:Difficulty):Modes{
+ return {A:human==='A'?'human':opponent, B:human==='B'?'human':opponent}
+}
+function persistPlaytest(){
+ if(!playtest)return
+ const wrote=playtests.writeSession({
+  format:'command.playtest.session/1', kind:playtest.kind, mode:playtest.mode, seriesId:playtest.seriesId,
+  human:playtest.human, opponent:playtest.opponent, attemptId:playtest.attemptId, hold:playtest.hold,
+  reason:playtest.reason, tape:game.exportPrivate(),
+ })
+ if(!wrote&&!playtestWarned){playtestWarned=true; notify(playtests.problem==='full'?'Playtest storage is full. Your waiting match was not changed.':'Playtest could not be saved in this browser. Your waiting match was not changed.')}
+ if(wrote)playtestWarned=false
+}
+function applyPlaytest(match:Match, controllers:Modes, live:LivePlay){
+ if(!waiting)waiting={game,modes,pack,original,replay,running,hidden,perspective,cardIndex,tile,selected,undoFloor,plan}
+ playtest=live
+ plan=undefined; original=undefined
+ pack=match.contentPack(); game=match; modes=controllers
+ hidden=false; replay=null; running=false; undoFloor=live.origin
+ tile=null; selected=null; cardIndex=null
+ nextView()
+ if(canPlay()&&live.kind==='exercise'&&game.length===live.origin){
+  const index=game.view().hand.indexOf('R05')
+  cardIndex=index>=0?index:0
+ }
+ rememberDrill()
+ persistPlaytest()
+}
+function recordPlaytest(outcome:Outcome){
+ if(!playtest||playtest.attemptId)return
+ const opener=game.exportPrivate().setup.first==='B'?'B':'A'
+ const attempt=playtests.record({
+  kind:playtest.kind, mode:playtest.mode, seriesId:playtest.seriesId, human:playtest.human,
+  openingSeat:opener, opponent:playtest.opponent, outcome,
+  build:pack.rules.id, map:pack.map.id, goal:pack.rules.goal, rounds:pack.rules.rounds, seed:game.seed,
+ })
+ playtest.attemptId=attempt.id
+ if(playtest.kind==='exercise'){guideOverride='completed'; playtests.setGuide('completed')}
+ persistPlaytest()
+ return attempt
+}
+function leavePlaytest(){
+ playtests.clearSession()
+ const back=waiting
+ waiting=undefined; playtest=undefined
+ if(!back){close();draw();return}
+ game=back.game; modes=back.modes; pack=back.pack; original=back.original
+ replay=back.replay; running=false
+ hidden=back.modes.A==='human'&&back.modes.B==='human'&&!back.game.result?true:back.hidden
+ perspective=back.perspective; cardIndex=back.cardIndex; tile=back.tile; selected=back.selected
+ undoFloor=back.undoFloor; plan=back.plan
+ close(); draw()
+ $('navbuttons').querySelector<HTMLButtonElement>('[data-do=menu]')?.focus()
+}
+function openScorecard(){
+ if(!playtest?.attemptId){if(playtest)openPlaytestMenu(); return}
+ const attempt=playtests.load().attempts.find(item=>item.id===playtest!.attemptId)
+ if(!attempt){openPlaytestMenu();return}
+ const journal=playtests.load()
+ const nextExercise=PLAYTEST_ORDER.find(mode=>mode!==playtest!.mode&&!journal.attempts.some(item=>item.seriesId===playtest!.seriesId&&item.mode===mode&&item.kind==='exercise'))
+ const nextMatch=journal.series?.remaining[0]
+ const nextLabel=playtest.kind==='exercise'
+  ?(nextExercise?'Same deployment · '+turnNames[nextExercise]:null)
+  :(nextMatch?'Next · '+turnNames[nextMatch]:'Back to choices')
+ showScorecard(attempt,playtest.kind,playtest.reason,nextLabel,playtests.problem?storageWarning(playtests.problem):null,{
+  save(input){playtests.score(attempt.id,input); openScorecard()},
+  skip(){openPlaytestMenu()},
+  retry(){startExercise(playtest!.mode)},
+  next(){
+   if(playtest?.kind==='exercise'&&nextExercise)startExercise(nextExercise)
+   else if(nextMatch)startMatch(nextMatch)
+   else openPlaytestMenu()
+  },
+  menu(){openPlaytestMenu()},
+  exit(){leavePlaytest()},
+ })
+}
+const PLAYTEST_ORDER:TurnMode[]=['classic','reinforce','full']
+function startExercise(mode:TurnMode){
+ const match=introductoryMatch(mode)
+ applyPlaytest(match,playtestModes('A','standard'),{
+  kind:'exercise', mode, seriesId:playtests.drillSeries(), human:'A', opponent:'standard',
+  attemptId:null, hold:false, reason:'', origin:match.length,
+ })
+ close(); draw()
+}
+function startMatch(mode:TurnMode){
+ const locked=playtests.load().series
+ const choice=locked??readHomeChoice()
+ let series
+ try{series=playtests.beginMatch(mode,choice.human,choice.first,choice.opponent)}
+ catch(error){notify((error as Error).message); return}
+ const match=new Match(playtestPack(mode),setup(series.seed,['response','security'],series.first==='B'?'B':'A'))
+ applyPlaytest(match,playtestModes(series.human==='B'?'B':'A',series.opponent),{
+  kind:'match', mode, seriesId:series.id, human:series.human==='B'?'B':'A', opponent:series.opponent,
+  attemptId:null, hold:false, reason:'', origin:0,
+ })
+ close(); draw()
+}
+function requestPlaytestExit(){
+ if(interruptMatch())return
+ leavePlaytest()
+}
+function openPlaytestMenu(){
+ if(practice)return
+ showPlaytestHome(playtests,guideOverride??playtests.load().guide,{
+  exit(){if(playtest)requestPlaytestExit();else{close();$('navbuttons').querySelector<HTMLButtonElement>('[data-do=menu]')?.focus()}},
+  skip(){guideOverride='skipped'; playtests.setGuide('skipped'); openPlaytestMenu()},
+  replay(){guideOverride='new'; playtests.setGuide('new'); openPlaytestMenu()},
+  exercise(mode){if(interruptMatch()||playtest?.hold&&!playtest.attemptId){if(playtest?.hold&&!playtest.attemptId)openPlaytestMenu(); return} startExercise(mode)},
+  match(mode){if(interruptMatch()||playtest?.hold&&!playtest.attemptId){if(playtest?.hold&&!playtest.attemptId)openPlaytestMenu(); return} startMatch(mode)},
+  journal(){showJournal(playtests,openPlaytestMenu,openPlaytestMenu)},
+  newSeries(){if(interruptMatch()||playtest?.hold&&!playtest.attemptId){if(playtest?.hold&&!playtest.attemptId)openPlaytestMenu(); return} playtests.newSeries(); openPlaytestMenu()},
+  reset(){playtests.resetSlot(); guideOverride='new'; if(playtest)leavePlaytest(); openPlaytestMenu()},
+ })
+}
+function restorePlaytest(session:PlaySession){
+ const match=Match.load(playtestPack(session.mode),session.tape)
+ const origin=session.kind==='exercise'?introductoryMatch(session.mode).length:0
+ applyPlaytest(match,playtestModes(session.human==='B'?'B':'A',session.opponent),{
+  kind:session.kind, mode:session.mode, seriesId:session.seriesId, human:session.human==='B'?'B':'A',
+  opponent:session.opponent, attemptId:session.attemptId, hold:session.hold, reason:session.reason, origin,
+ })
+}
+function playtestPrompt(){
+ if(!playtest)return ''
+ const name=turnNames[playtest.mode]
+ if(playtest.kind==='exercise'&&!playtest.hold){
+  const deployed=game.view().pieces.some(piece=>piece.card==='R05')
+  const cue=deployed?(playtest.mode==='reinforce'?'Order one ready unit, or choose Skip order.':playtest.mode==='full'?'Command each ready unit, then choose End turn. Bulwark waits until next round.':'The new Bulwark waits until next round.'):'Deploy Bulwark on D1. R01 and R02 are already ready. Bulwark waits until next round. Selecting a unit is free.'
+  return 'Quick deployment · '+name+'. '+handoffLine[playtest.mode]+' '+cue
+ }
+ if(playtest.kind==='exercise')return playtest.reason||name+' handed over. This exercise is separate from a duel result.'
+ const remaining=playtests.load().series?.remaining??[]
+ return 'Full match · '+name+'. '+(remaining.length?'Still to play: '+remaining.map(mode=>turnNames[mode]).join(', ')+'.':'Series complete.')+' Your waiting game is not overwritten.'
+}
+function noteHandoff(action:Action, before:{followUp?:true}){
+ if(!playtest)return
+ const waiting=game.view().pieces.some(piece=>piece.card==='R05'&&!piece.ready)
+ const unit=waiting?' Bulwark waits until next round.':''
+ if(playtest.mode==='reinforce'&&before.followUp&&action.kind==='pass')playtest.reason='Skip order handed control over. It does not count as a scoring pass.'+unit
+ else if(playtest.mode==='full'&&action.kind==='pass')playtest.reason='End turn handed control over. You could have commanded each ready unit first.'+unit
+ else if(playtest.mode==='classic')playtest.reason='That order handed control to the opponent.'+unit+' '+handoffLine.classic
+ else playtest.reason='That ready unit finished, so control passed.'+unit
+}
+function storageWarning(problem:'unavailable'|'full'|'unreadable'){
+ if(problem==='full')return 'Browser storage is full. Export Playtest history, then clear it. The waiting match was not changed.'
+ if(problem==='unreadable')return 'Saved Playtest history could not be read. The waiting match was not changed.'
+ return 'Browser storage is unavailable. This result stays in this tab. The waiting match was not changed.'
+}
+/** Score an unfinished full match before another mode, a new series, or exit. */
+function interruptMatch(){
+ if(!(playtest?.kind==='match'&&!game.result&&!playtest.attemptId&&game.length>playtest.origin))return false
+ playtest.hold=true
+ playtest.reason='This match was left before a result. It is not a win, loss or draw.'
+ try{recordPlaytest('interrupted')}catch(error){notify((error as Error).message)}
+ if(!playtest.attemptId)return false
+ openScorecard()
+ return true
 }
 function practiceOrder(id:string){
  if(!practice||review!==null||!practice.orders.some(o=>o.id===id))return
@@ -422,20 +629,23 @@ function draw(implicit=false){
  const msg=log.at(-1)?.text
  let caption=viewing?'Replay':game.result?'Match complete':active?v.pending?'React now':'Your turn':hidden?'Handoff':'AI turn'
  $('game').dataset.turns=pack.rules.turns??'classic'
+ if(playtest)$('game').dataset.playtest=playtest.kind
+ else delete $('game').dataset.playtest
  $('game').dataset.phase=viewing?'replay':game.result?'finished':hidden?'hidden':!active?'bot':v.pending?'reaction':v.activation?'activation':'turn'
  $('navbuttons').classList.toggle('save-warning',!!autosave.problem)
- $('left').innerHTML=`<div class="kicker"><i></i>${pack.rules.turns?esc(turnNames[pack.rules.turns]):roundName()}${pack.rules.balance?' · Trial':''}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
+ $('left').innerHTML=`<div class="kicker"><i></i>${playtest?'Playtest · '+esc(turnNames[playtest.mode]):pack.rules.turns?esc(turnNames[pack.rules.turns]):roundName()}${pack.rules.balance?' · Trial':''}</div><h1>${sceneTitle==='Relay Station 07'?'Relay Station <span>07</span>':esc(sceneTitle)}</h1>
   ${card?`<button class="inspect" aria-label="Inspect ${esc(card.name)}" data-card="${card.id}" data-piece="${subject?.id??''}">${cardFace(card,subject,!!subject&&v.activation?.piece===subject.id)}</button>`:
     pack.rules.elimination?`<div class="mission"><small>Skirmish</small><h2>Elimination</h2><p>${eliminationStatus(pack,v)}</p>
     <p>At round ${pack.rules.rounds}, most pieces wins. Total HP breaks a tie.</p></div>`:
     `<div class="mission"><small>Mission</small><h2>Control the sites</h2><p>Hold a gold tile at round end for <b>1 VP</b>.${pack.map.tiles.includes('relay')?' The relay also grants <b>+1 CP</b> next round.':''}</p><p>Reach ${pack.rules.goal} VP or lead after round ${pack.rules.rounds}.</p></div>`}
-  ${tool('lessons','flag','Practice',true)}`
+  ${playtest?tool('playtest','flag','Playtest',true):tool('lessons','flag','Practice',true)}`
  $('right').innerHTML=`<div class="objective"><small>${icon('aim')} Victory target</small><h2>${pack.rules.elimination?'Elimination':'First to '+pack.rules.goal+' VP'}</h2>
   <div class="sites">${pack.map.tiles.map((t,n)=>(t==='relay'||t==='objective'&&!pack.rules.elimination)?`<div class="${here(n)?.owner??''}"><i>${t==='relay'?'✦':'◇'}</i><strong>${pos(n)}</strong><small>${here(n)?'Seat '+here(n)!.owner:t==='relay'?'+1 CP':'Open'}</small></div>`:'').join('')}</div>
   <p>${pack.rules.elimination?'Relay grants +1 CP. At round '+pack.rules.rounds+', most pieces wins, then most HP.':'Each held site scores 1 VP at round end.'}</p></div>
   ${plan?`<div class="recent draft-list"><button data-do="plan">${icon('plan')} Order plan · ${plan.size}</button>
   ${plan.size?plan.lines.slice(-3).map(l=>`<p>${esc(l.text)}</p>`).join(''):'<p>Use your cards and units on the board. Review to commit.</p>'}</div>`:
-  `<div class="recent"><button data-do="log">${icon('log')} Battle log</button>
+  `<div class="recent"><button data-do="${playtest?'playtest':'log'}">${icon('log')} ${playtest?'Playtest menu':'Battle log'}</button>
+  ${playtest?`<p>${esc(playtestPrompt())}</p>`:''}
   ${log.length?log.slice(-3).map(e=>`<p>${esc(e.text)}</p>`).join(''):'<p>Simulation ready.</p><p>Seat '+v.first+' has initiative.</p>'}</div>`}`
  $('power').innerHTML=`<small>${icon('bolt')} ${viewing?'Seat '+v.decision+' · CP':'Command points'}</small><div><strong>${my.cp}</strong><div class="battery">${Array.from({length:8},(_,i)=>`<i class="${i<my.cp?'lit':''}"></i>`).join('')}</div></div>
  <small>${icon('deck')} ${my.pileCount} in deck &nbsp; · &nbsp; ${my.discard.length} spent</small>`
@@ -591,6 +801,9 @@ function draw(implicit=false){
    ${!v.pending?planTools(full,plan,plan?undefined:undoTarget(game,perspective,undoFloor)?.text):''}`
  }
  $('veil').innerHTML=hidden?`<div><small>Private hand · Hotseat</small><h1>Pass to player ${game.decision}</h1><p>${title(game.decision)}</p>${button('reveal','Reveal hand','primary')}</div>`:
+ playtest&&game.result&&!viewing?`<div class="finish"><small>Playtest · ${esc(turnNames[playtest.mode])}</small><h1>${game.result.winner?(game.result.winner===playtest.human?'You win':title(game.result.winner)+' wins'):'Draw'}</h1>
+  <p>${esc(game.result.reason)}</p><p>This result stays in the Playtest journal. It does not replace your waiting match.</p>
+  ${button('playtest-score','Scorecard','primary')}${button('playtest-exit','Return to your match')}</div>`:
  game.result&&!viewing?`<div class="finish"><small>${esc(game.result.reason)} · Round ${v.round}</small><h1>${game.result.winner?title(game.result.winner)+' wins':'Draw'}</h1>${pack.rules.elimination?
   `<p class="result-forces">Elimination · ${['A','B'].map(id=>{const army=forces(v,id);return id+' · '+army.count+' in play · '+army.hp+' HP'}).join(' / ')}</p>`:
   `<h2>${v.players.A.vp} – ${v.players.B.vp}</h2><p>Target ${pack.rules.goal} VP · Round cap ${pack.rules.rounds}</p>`}
@@ -600,7 +813,7 @@ function draw(implicit=false){
  ${missionName(pack)?button('campaign','Mission report'):''}${!pack.id.startsWith('custom.')?button('customize','Customize rematch'):''}${button('replay','Watch replay')}${button('rematch','Rematch')}${button('menu','Game menu')}${button('export','Save private replay')}</div>`:''
  $('game').classList.toggle('covered',hidden)
  for(const id of ['table','console','navbuttons','hud'])$(id).inert=hidden||!!game.result&&!viewing
- if(!hidden&&!plan)autosave.remember({tile,selected,cardIndex,replay})
+ if(!hidden&&!plan&&!playtest)autosave.remember({tile,selected,cardIndex,replay})
  map.render(v,focus,targets,ready,implicit);schedule()
 }
 function seek(n:number){
@@ -608,6 +821,7 @@ function seek(n:number){
  running=false;replay=Math.max(0,Math.min(game.length,n));tile=null;cardIndex=null;selected=null;draw()
 }
 function restart(m:Match,controllers:Modes,parent?:Match,persist=true,shield=false){
+ if(playtest)throw Error('Leave Playtest before starting another match.')
  mixer.stopEffects()
  resetThreats()
  plan=undefined;undoFloor=m.length
@@ -641,13 +855,19 @@ function resume(){
   }
  }
  if(!saved&&!autosave.problem)autosave.write({game,modes})
- const pending=lastDrill()
- if(pending&&!hidden){practice=pending.p;review=pending.review}
- else if(hidden)rememberDrill()
+ const session=playtests.readSession()
+ if(session){
+  try{restorePlaytest(session)}
+  catch{playtests.clearSession(); notify('Playtest could not resume. Your match was not changed.')}
+ }else{
+  const pending=lastDrill()
+  if(pending&&!hidden){practice=pending.p;review=pending.review}
+  else if(hidden)rememberDrill()
+ }
  draw()
- if(practice)return
  if(autosave.problem)notify('Autosave off · Check Game menu')
- else if(saved&&!hidden&&!game.result)notify('Match restored · Round '+pad(v.round))
+ else if(!playtest&&!practice&&saved&&!hidden&&!game.result)notify('Match restored · Round '+pad(v.round))
+ if(playtest?.attemptId)openScorecard()
 }
 function confirmChange(label:string,action:()=>void,clear=false){
  if(!clear&&(!live()||(!game.length&&!game.branch))){action();return}
@@ -686,6 +906,7 @@ function revisit(source:Match,n:number,again=false){
 // Keep both lines before replacing a game. A direct fork already carries its
 // parent in the autosave. A second fork would otherwise lose the grandparent.
 function switchLine(match:Match,controllers:Modes,parent?:Match){
+ if(playtest)throw Error('Leave Playtest before changing the waiting match.')
  if(!autosave.check()||autosave.problem&&autosave.problem!=='write')throw Error(saveWarning())
  if((parent!==game||original)&&(game.length||game.branch||autosave.saved))
   shelf.keep({game,modes,original},replay)
@@ -773,6 +994,7 @@ function customizeRematch(source=game,back?:()=>void){
  }
 }
 function menu(){
+ if(playtest){openPlaytestMenu();return}
  if(practice){
   dialog('Practice menu',`<section class="choices"><p>Your match is paused. Leave practice to resume it.</p>
   ${button('shelf','Save shelf')}${button('lessons','Choose exercise')}${button('retry','Retry')}${button('exit-lesson','Exit practice','primary')}</section>`)
@@ -802,7 +1024,7 @@ function menu(){
   <button data-do="teams">${icon('shield')}<b>Signal Run</b><small>2v2 &amp; Co-op</small></button>
   <button data-do="workshop">${icon('top')}<b>Workshop</b><small>Cards &amp; maps</small></button>
  </div>
- <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('shelf',icon('save')+' Save shelf')}</div>
+ <form id="setup"><div class="menurow shortcuts"><b>Local skirmish</b>${button('lessons',icon('flag')+' Practice')}${button('playtest',icon('aim')+' Playtest')}${button('shelf',icon('save')+' Save shelf')}</div>
  <div class="menurow pack-picker"><b>Content pack</b>${select('pack',labels,initial)}</div>
  <p id="pack-info"></p>
  ${settings.seats.map(s=>`<div class="menurow"><b class="${s.id}">Seat ${s.id}</b>${select('deck'+s.id,{},s.deck)}${select('seat'+s.id,players,modes[s.id])}</div>`).join('')}
@@ -910,8 +1132,12 @@ document.addEventListener('click',e=>{
   plan.trim(Number(el.dataset.trim));restoreBoard();return
  }
  if(plan&&['menu','lessons','shelf','log','manual'].includes(key??'')){reviewPlan(plan);return}
- if(el.dataset.lessonId){beginPractice(new Practice(el.dataset.lessonId));return}
+ if(el.dataset.lessonId){if(playtest){openPlaytestMenu();return} beginPractice(new Practice(el.dataset.lessonId));return}
  if(el.dataset.drillAction){practiceOrder(el.dataset.drillAction);return}
+ if(key==='playtest'){openPlaytestMenu();return}
+ if(key==='playtest-score'){openScorecard();return}
+ if(key==='playtest-exit'){requestPlaytestExit();return}
+ if(playtest&&key&&['lessons','shelf','campaign','teams','workshop','rematch','customize','pair','export','clear-save','original','compare','fork','debrief'].includes(key)){openPlaytestMenu();return}
  if(key==='example'){
   const [source,alternate]=examplePair()
   showComparison(source,alternate,()=>beginPractice(new Practice('hold')),n=>{
@@ -1074,6 +1300,8 @@ if(entry.searchParams.get('trial')==='1'&&!hidden&&!practice){
   entry.searchParams.delete('trial')
   history.replaceState(history.state,'',entry)
  }
- menu()
- $('trial-shortcut').click()
+ if(!playtest){
+  menu()
+  $('trial-shortcut').click()
+ }
 }

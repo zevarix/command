@@ -12,6 +12,8 @@ Bookmark the browser version. It saves each order locally, including AI moves. R
 
 **Try Full Command** in **Game menu → Turn order**. Play affordable cards and command your ready units in any order, then choose **End turn**. Each piece can act once per round. Newly deployed pieces wait until next round. **Reinforce & Order** lets you deploy and then order one ready unit. **Alternating** keeps the original card-or-unit turns. Both new modes are local skirmish experiments. On Windward Span, Full Command can strongly favor the first player.
 
+**Playtest** is **Game menu → Playtest**. Compare the same Relay Station 07 deployment, then the same full deal, under Alternating, Reinforce & Order and Full Command. Ratings stay in a local journal until you export them. The match you already have open stays paused and is not replaced.
+
 **[Try the balance changes](https://zevarix.github.io/command/?trial=1)** in **Game menu → Balance trial → Start new match**. The shortcut selects Full Command and standard armor for a local duel. To keep the same deal after a game, use **Customize rematch → Full Command → Balance trial**. Existing saves and replays keep their original rules.
 
 | Victory rule | What changes in the trial |
